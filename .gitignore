@@ -1,9 +1,11 @@
 __pycache__/
 *.py[cod]
 *.log
-verify/node_modules/
-node_modules/
 .DS_Store
+node_modules/
+verify/node_modules/
+reports/server-requests.jsonl
+reports/screenshots/*.png
 # Generated/runtime files excluded from GSB delivery
 **/target/
 **/.gradle/
@@ -91,5 +93,3 @@ temp/
 *recording*.webm
 *recording*.mp4
 *trace*.jsonl
-!/dist/
-!/dist/**

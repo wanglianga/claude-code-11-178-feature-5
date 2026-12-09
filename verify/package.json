@@ -1,13 +1,9 @@
 {
-  "name": "aac-dual-screen-verify",
+  "name": "voice-utterance-verify",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "双屏沟通工作台（题 178）Playwright 端到端验证与计时/资源记录",
-  "scripts": {
-    "check": "node run-checks.mjs"
-  },
-  "engines": {
-    "node": ">=20"
-  }
+  "description": "题 178-5 本人语音拼合表达播放 — Playwright 物理验证（AnalyserNode 实测实际输出）",
+  "scripts": { "check": "node run-checks.mjs" },
+  "engines": { "node": ">=20" }
 }

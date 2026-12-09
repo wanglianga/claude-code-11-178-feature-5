@@ -1,1448 +1,892 @@
 {
-  "question_id": "178",
-  "startedAt": "2026-12-09T03:18:01.484Z",
-  "durationMs": 14196,
+  "questionId": "178-5",
+  "startedAt": "2026-12-09T06:55:55.612Z",
   "server": {
-    "base": "http://127.0.0.1:35673",
-    "spawned": true,
-    "log": "/workspace/178/reports/server-requests.jsonl"
+    "url": "http://127.0.0.1:42969",
+    "owned": true
   },
-  "browser": {
-    "name": "chromium",
-    "version": "159.0.8154.6",
-    "executablePath": "/home/node/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome"
+  "environment": {
+    "browser": "159.0.8154.6",
+    "node": "v22.14.0",
+    "audio": "Chromium headless real audio (AnalyserNode tap on <audio>)"
   },
   "measurements": {
-    "coldFirstExchange": {
-      "budgetMs": 500,
-      "interaction": "页内一次求值派发整组点按；时间戳取自应用内 performance mark（真实 Playwright 点击的功能覆盖见 S2–S5）",
-      "boardReadyAtExprMs": 42.7,
-      "partnerReceiptAtMs": 198.5,
-      "firstExchangeAtMs": 337.3,
-      "pass": true
-    },
-    "speakOnly": {
-      "boardReadyAtMs": 52.1,
-      "confirmAckPerfMs": 231.4,
-      "clickToAckApproxMs": 179.3,
-      "resources": [
-        {
-          "path": "/app.js",
-          "startTime": 15.1,
-          "duration": 19.4,
-          "transferSize": 19495,
-          "encodedBodySize": 19195,
-          "initiatorType": "script"
-        },
-        {
-          "path": "/messages",
-          "startTime": 53.7,
-          "duration": 28,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 96.5,
-          "duration": 10.4,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 112.4,
-          "duration": 4.6,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 142.9,
-          "duration": 13.9,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 173,
-          "duration": 10.9,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 202.8,
-          "duration": 10.6,
-          "transferSize": 302,
-          "encodedBodySize": 2,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 220.9,
-          "duration": 9.8,
-          "transferSize": 419,
-          "encodedBodySize": 119,
-          "initiatorType": "fetch"
-        },
-        {
-          "path": "/messages",
-          "startTime": 232.4,
-          "duration": 6.5,
-          "transferSize": 419,
-          "encodedBodySize": 119,
-          "initiatorType": "fetch"
-        }
+    "S0": {
+      "firstLatencyMs": 116,
+      "order": [
+        1,
+        2,
+        3
       ],
-      "forbiddenEarly": []
+      "traceLoudMs": [
+        [
+          {
+            "id": 1,
+            "start": 119,
+            "end": 659
+          },
+          {
+            "id": 2,
+            "start": 828,
+            "end": 1330
+          },
+          {
+            "id": 3,
+            "start": 1351,
+            "end": 1888
+          }
+        ]
+      ],
+      "run": {
+        "expr": "A",
+        "origin": "click",
+        "outcome": "done",
+        "firstPlay": {
+          "latencyMs": 21,
+          "wall": 337
+        },
+        "played": [
+          {
+            "clip": 1,
+            "tone": 454,
+            "word": "请稍候",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 337,
+            "wallEnd": 865
+          },
+          {
+            "clip": 2,
+            "tone": 579,
+            "word": "随后到",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 1037,
+            "wallEnd": 1564
+          },
+          {
+            "clip": 3,
+            "tone": 704,
+            "word": "门口取件",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 1565,
+            "wallEnd": 2093
+          }
+        ],
+        "stalls": [
+          {
+            "afterClip": 1,
+            "awaitingClip": 2,
+            "word": "随后到",
+            "waitedMs": 171,
+            "earlyFetched": [
+              3
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "between": "1→2",
+            "ms": 172
+          },
+          {
+            "between": "2→3",
+            "ms": 1
+          }
+        ],
+        "prefetchedNotPlayed": [],
+        "revocations": [],
+        "transcript": "请稍候，随后到门口取件"
+      }
     },
-    "firstReview": {
-      "wallClickToRenderMs": 820,
-      "appMeasuredWaitMs": 658.7,
-      "resource": {
-        "path": "/history.json",
-        "startTime": 280.7,
-        "duration": 658.1,
-        "transferSize": 353,
-        "encodedBodySize": 53,
-        "initiatorType": "fetch"
-      },
-      "httpStatus": 200,
-      "title": "（往次回看）",
-      "items": [
-        "先请等"
+    "S1": {
+      "early704Samples": 0,
+      "tones": [
+        1,
+        2,
+        3
+      ],
+      "run": {
+        "expr": "A",
+        "origin": "click",
+        "outcome": "done",
+        "firstPlay": {
+          "latencyMs": 26,
+          "wall": 202
+        },
+        "played": [
+          {
+            "clip": 1,
+            "tone": 454,
+            "word": "请稍候",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 202,
+            "wallEnd": 725
+          },
+          {
+            "clip": 2,
+            "tone": 579,
+            "word": "随后到",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 888,
+            "wallEnd": 1404
+          },
+          {
+            "clip": 3,
+            "tone": 704,
+            "word": "门口取件",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 1404,
+            "wallEnd": 1914
+          }
+        ],
+        "stalls": [
+          {
+            "afterClip": 1,
+            "awaitingClip": 2,
+            "word": "随后到",
+            "waitedMs": 162,
+            "earlyFetched": [
+              3
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "between": "1→2",
+            "ms": 162
+          },
+          {
+            "between": "2→3",
+            "ms": 1
+          }
+        ],
+        "prefetchedNotPlayed": [],
+        "revocations": [],
+        "transcript": "请稍候，随后到门口取件"
+      }
+    },
+    "S2": {
+      "revokeLatencyMs": 2,
+      "silenceAfterRevokeMs": 94,
+      "run": {
+        "expr": "A",
+        "origin": "click",
+        "outcome": "revoked",
+        "firstPlay": {
+          "latencyMs": 23,
+          "wall": 194
+        },
+        "played": [
+          {
+            "clip": 1,
+            "tone": 454,
+            "word": "请稍候",
+            "startMedia": 0,
+            "endMedia": 0.272,
+            "wallStart": 194,
+            "wallEnd": 469
+          }
+        ],
+        "stalls": [],
+        "gaps": [],
+        "prefetchedNotPlayed": [
+          {
+            "clip": 3,
+            "tone": 704,
+            "phrase": "门口取件",
+            "readyWall": 203,
+            "waitMs": 31
+          }
+        ],
+        "revocations": [
+          {
+            "sentence": "A",
+            "source": "manual",
+            "receivedAt": 469,
+            "silencedAt": 470,
+            "latencyMs": 2,
+            "stoppedActive": true
+          }
+        ],
+        "transcript": "请稍候，随后到门口取件已撤回（文字仍可读）"
+      }
+    },
+    "S3": {
+      "tones": [
+        1,
+        4
+      ],
+      "runs": [
+        {
+          "expr": "A",
+          "outcome": "superseded",
+          "played": [
+            1
+          ],
+          "firstPlay": 14,
+          "stalls": [],
+          "prefetchedNotPlayed": [
+            {
+              "clip": 3,
+              "tone": 704,
+              "phrase": "门口取件",
+              "readyWall": 269,
+              "waitMs": 15
+            }
+          ]
+        },
+        {
+          "expr": "B",
+          "outcome": "done",
+          "played": [
+            4
+          ],
+          "firstPlay": 24,
+          "stalls": [],
+          "prefetchedNotPlayed": []
+        }
       ]
     },
-    "editorFirstOpen": {
-      "wallClickToReadyMs": 696,
-      "appMeasuredWaitMs": 664.3,
-      "resource": {
-        "path": "/tools.js",
-        "startTime": 1100.1,
-        "duration": 663,
-        "transferSize": 646,
-        "encodedBodySize": 346,
-        "initiatorType": "script"
-      },
-      "httpStatus": 200
+    "S4": {
+      "hiddenLoudSamples": 1,
+      "ctHidden0": 0.137027,
+      "ctHidden1": 0.137027,
+      "playedClips": [
+        1,
+        2,
+        3
+      ]
     },
-    "editorReopen": {
-      "wallClickToReadyMs": 61,
-      "appMeasuredWaitMs": 13.3,
-      "toolsJsResourceEntries": 1,
-      "toolsJsNetworkRequests": 1,
-      "cached": true
+    "S5": {
+      "ct0": 0.171184,
+      "ct1": 0.171184,
+      "paused0": true,
+      "totalMedia": 1.5,
+      "run": {
+        "expr": "A",
+        "origin": "click",
+        "outcome": "done",
+        "firstPlay": {
+          "latencyMs": 20,
+          "wall": 259
+        },
+        "played": [
+          {
+            "clip": 1,
+            "tone": 454,
+            "word": "请稍候",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 259,
+            "wallEnd": 1602
+          },
+          {
+            "clip": 2,
+            "tone": 579,
+            "word": "随后到",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 1602,
+            "wallEnd": 2112
+          },
+          {
+            "clip": 3,
+            "tone": 704,
+            "word": "门口取件",
+            "startMedia": 0,
+            "endMedia": 0.5,
+            "wallStart": 2112,
+            "wallEnd": 2631
+          }
+        ],
+        "stalls": [],
+        "gaps": [
+          {
+            "between": "1→2",
+            "ms": 0
+          },
+          {
+            "between": "2→3",
+            "ms": 1
+          }
+        ],
+        "prefetchedNotPlayed": [],
+        "revocations": [],
+        "transcript": "请稍候，随后到门口取件"
+      }
+    },
+    "S6": {
+      "sameText": {
+        "A": "请稍候，随后到门口取件",
+        "B": "请稍候，随后到门口取件",
+        "same": true
+      },
+      "bTones": [
+        4
+      ],
+      "clips": {
+        "clip-1": {
+          "bytes": 8044,
+          "delayMs": 0
+        },
+        "clip-2": {
+          "bytes": 8044,
+          "delayMs": 700
+        },
+        "clip-3": {
+          "bytes": 8044,
+          "delayMs": 0
+        },
+        "clip-4": {
+          "bytes": 8044,
+          "delayMs": 0
+        }
+      }
+    },
+    "S7": {
+      "revokeLatencyMs": 1,
+      "source": "sse",
+      "spkStatus": "A 已撤回；搭档屏已停止该句声音，文字仍可读"
     }
   },
-  "checks": [
-    {
-      "id": "S1.slow-bar-hidden-in-normal-entry",
-      "name": "普通入口不显示 slow-entry 应急条/无接线按钮",
-      "ok": true,
-      "detail": "slowBarVisible=false, urgentVisible=false"
-    },
-    {
-      "id": "S1.cold-500",
-      "name": "首交换 window.firstExchangeAt < 500ms",
-      "ok": true,
-      "detail": "firstExchangeAt=337.3ms；表达者就绪=42.7ms；搭档首收=198.5ms"
-    },
-    {
-      "id": "S1.no-early-review-expr",
-      "name": "表达者冷开期间未请求回看资料",
-      "ok": true,
-      "detail": "无"
-    },
-    {
-      "id": "S1.no-early-review-partner",
-      "name": "搭档冷开期间未请求回看资料",
-      "ok": true,
-      "detail": "无"
-    },
-    {
-      "id": "S1.one-expr-one-reply",
-      "name": "两屏记录：1 条表达者表达 + 1 条搭档引用回复",
-      "ok": true,
-      "detail": "[{\"role\":\"表达者\",\"kind\":\"表达\",\"value\":\"请等\",\"quote\":\"\"},{\"role\":\"搭档\",\"kind\":\"表达\",\"value\":\"请等\",\"quote\":1,\"quoteId\":\"a72c955a-32ef-43fd-a662-74a171953d52\"}]"
-    },
-    {
-      "id": "S1.partner-shows-expression",
-      "name": "搭档屏实际显示「请等」",
-      "ok": true,
-      "detail": "表达者表达请等引用这条（#1）"
-    },
-    {
-      "id": "S1.expr-shows-cited-reply",
-      "name": "表达者屏显示搭档回复及引用原话",
-      "ok": true,
-      "detail": "搭档表达引用条目 #1请等引用原话：「请等」"
-    },
-    {
-      "id": "S2.draft-composed",
-      "name": "草稿句条由词块组成（请等+我想喝水）",
-      "ok": true,
-      "detail": "draft=\"请等我想喝水\""
-    },
-    {
-      "id": "S2.draft-not-on-server",
-      "name": "未确认草稿不上送服务器",
-      "ok": true,
-      "detail": "serverMessages=0"
-    },
-    {
-      "id": "S2.draft-not-on-partner",
-      "name": "搭档屏无草稿、无该句条",
-      "ok": true,
-      "detail": "partnerDraft=\"\", msgs=0"
-    },
-    {
-      "id": "S2.first-expression-stored",
-      "name": "第一条「请等」已确认入库",
-      "ok": true,
-      "detail": "22cf69c9-92e2-4c11-90ca-9da93fd4c5bd"
-    },
-    {
-      "id": "S2.card-changed",
-      "name": "编辑保存后词卡按钮文案更新",
-      "ok": true,
-      "detail": "#wait=\"请稍等一下\""
-    },
-    {
-      "id": "S2.delivered-original-immutable",
-      "name": "换卡后已送达原话保持「请等」",
-      "ok": true,
-      "detail": "stored=\"请等\""
-    },
-    {
-      "id": "S2.partner-still-sees-original",
-      "name": "搭档屏已送达记录仍是原话",
-      "ok": true,
-      "detail": "表达者表达请等引用这条（#1）"
-    },
-    {
-      "id": "S2.new-card-new-expression",
-      "name": "换卡后新确认使用新词卡文案且旧条不变",
-      "ok": true,
-      "detail": "[\"请等\",\"请稍等一下\"]"
-    },
-    {
-      "id": "S2.partner-reply-quotes-real",
-      "name": "搭档回复携带真实引用（序号/id/原文）",
-      "ok": true,
-      "detail": "{\"quote\":1,\"quoteId\":\"22cf69c9-92e2-4c11-90ca-9da93fd4c5bd\",\"quoteText\":\"请等\"}"
-    },
-    {
-      "id": "S2.expr-sees-quote-block",
-      "name": "表达者屏展示引用原话块",
-      "ok": true,
-      "detail": "搭档表达引用条目 #1我收到了，这就来引用原话：「请等」"
-    },
-    {
-      "id": "S3.pause-delivered",
-      "name": "暂停独立送达两屏记录",
-      "ok": true,
-      "detail": "wall=40ms；[[\"表达者\",\"暂停\"]]"
-    },
-    {
-      "id": "S3.draft-kept-while-paused",
-      "name": "暂停后准备的句条留在表达者屏",
-      "ok": true,
-      "detail": "draft=\"我想喝水\""
-    },
-    {
-      "id": "S3.send-blocked-while-paused",
-      "name": "暂停期间确认不产生表达",
-      "ok": true,
-      "detail": "expr表达=0；state=\"已暂停：准备好的句条留在本屏，恢复后也不会自动代发，请手动确认\""
-    },
-    {
-      "id": "S3.resume-event-only",
-      "name": "恢复只产生恢复事件",
-      "ok": true,
-      "detail": "lastControl=恢复"
-    },
-    {
-      "id": "S3.draft-survives-resume",
-      "name": "恢复后句条仍在本人屏",
-      "ok": true,
-      "detail": "draft=\"我想喝水\""
-    },
-    {
-      "id": "S3.resume-no-auto-send",
-      "name": "恢复不代发草稿（等待 800ms 无表达）",
-      "ok": true,
-      "detail": "expr表达=0"
-    },
-    {
-      "id": "S3.manual-confirm-after-resume",
-      "name": "恢复后本人手动确认才送达草稿",
-      "ok": true,
-      "detail": "[[\"表达者\",\"暂停\",\"\"],[\"表达者\",\"恢复\",\"\"],[\"表达者\",\"表达\",\"我想喝水\"]]"
-    },
-    {
-      "id": "S3.slow-urgent-pause",
-      "name": "slow-entry 应急暂停在词卡就绪前独立送达",
-      "ok": true,
-      "detail": "urgentWall=35ms；pauseAckPerf=331ms；cardsReadyPerf=1049ms"
-    },
-    {
-      "id": "S3.slow-cards-still-work",
-      "name": "词卡就绪并恢复后普通表达流程完整可用",
-      "ok": true,
-      "detail": "[[\"表达者\",\"暂停\",\"\"],[\"表达者\",\"恢复\",\"\"],[\"表达者\",\"表达\",\"请等\"]]"
-    },
-    {
-      "id": "S4.abort-client-fault",
-      "name": "故障注入：首次确认失败且服务端无记录",
-      "ok": true,
-      "detail": "cid=a79345c8；server=0"
-    },
-    {
-      "id": "S4.retry-same-id-one-row",
-      "name": "重试同一次确认只产生一条表达（同 id 去重）",
-      "ok": true,
-      "detail": "同id行=1；表达者表达=1；搭档屏请等=1"
-    },
-    {
-      "id": "S4.reconfirm-new-row",
-      "name": "本人重新确认相同内容是另一条（新 id）",
-      "ok": true,
-      "detail": "rows=2；distinctIds=2；搭档屏请等=2"
-    },
-    {
-      "id": "S4.response-lost-server-has",
-      "name": "响应丢失但服务端已收到该确认",
-      "ok": true,
-      "detail": "upstreamStatus=200"
-    },
-    {
-      "id": "S4.retry-after-response-loss-once",
-      "name": "响应丢失后重试同一次确认仍只有一条",
-      "ok": true,
-      "detail": "表达行数=1；id匹配=true"
-    },
-    {
-      "id": "S4.restore-no-redeliver",
-      "name": "窗口恢复后已送达表达不重复发送",
-      "ok": true,
-      "detail": "服务端记录=1；重载前POST=1；重载后POST=1"
-    },
-    {
-      "id": "S4.restore-pending-retry-same-id",
-      "name": "恢复后未确认的同一次确认重试仍只一条",
-      "ok": true,
-      "detail": "restoredId匹配=true；记录数=1"
-    },
-    {
-      "id": "S5.speak-only-no-lazy-resource",
-      "name": "仅发言阶段未加载编辑/回看资源",
-      "ok": true,
-      "detail": "仅 / 与 /app.js、/messages"
-    },
-    {
-      "id": "S5.first-review-renders",
-      "name": "发言后首次回看完整渲染（标题+条目）",
-      "ok": true,
-      "detail": "title=\"（往次回看）\" items=[\"先请等\"]"
-    },
-    {
-      "id": "S5.first-review-waits-650",
-      "name": "首次回看实际等待约 650ms（附件延迟注入生效）",
-      "ok": true,
-      "detail": "resourceDuration=658.1ms；wall=820ms；appWait=659ms；HTTP=200"
-    },
-    {
-      "id": "S5.editor-first-open",
-      "name": "首次打开编辑工具完整可用（标题就绪、面板展开）",
-      "ok": true,
-      "detail": "wall=696ms；resourceDuration=663ms；HTTP=200"
-    },
-    {
-      "id": "S5.editor-reopen-instant-cached",
-      "name": "再打开编辑即时可用且不重复取得 /tools.js",
-      "ok": true,
-      "detail": "wall=61ms；/tools.js请求数=1；资源条目=1；appWait=13.3ms"
-    },
-    {
-      "id": "S5.editor-save-works",
-      "name": "编辑器保存词卡生效",
-      "ok": true,
-      "detail": "#wait=\"不客气\""
-    },
-    {
-      "id": "CONSOLE",
-      "name": "无预期之外的浏览器控制台错误（S4 故障注入的 ERR_FAILED 已归类）",
-      "ok": true,
-      "detail": "控制台错误 4 条，其中预期故障噪声 4 条，非预期 0 条"
-    }
-  ],
   "scenarios": [
     {
-      "id": "S1",
-      "name": "全新会话冷开 500ms 首表达与回执",
+      "id": "S0",
+      "name": "首次点击起播与词序",
       "checks": [
         {
-          "id": "slow-bar-hidden-in-normal-entry",
-          "name": "普通入口不显示 slow-entry 应急条/无接线按钮",
+          "id": "S0.1",
+          "name": "首次真实起播 ≤500ms",
           "ok": true,
-          "detail": "slowBarVisible=false, urgentVisible=false"
+          "detail": "起播 116ms（频谱实测）"
         },
         {
-          "id": "cold-500",
-          "name": "首交换 window.firstExchangeAt < 500ms",
+          "id": "S0.2",
+          "name": "按确认词序播放 1→2→3（454→579→704）",
           "ok": true,
-          "detail": "firstExchangeAt=337.3ms；表达者就绪=42.7ms；搭档首收=198.5ms"
+          "detail": "实测顺序 1→2→3"
         },
         {
-          "id": "no-early-review-expr",
-          "name": "表达者冷开期间未请求回看资料",
+          "id": "S0.3",
+          "name": "三段都出声且无混入 B(829)",
           "ok": true,
-          "detail": "无"
+          "detail": "实测片段 1,2,3"
         },
         {
-          "id": "no-early-review-partner",
-          "name": "搭档冷开期间未请求回看资料",
+          "id": "S0.4",
+          "name": "应用记录 firstPlay ≤500ms",
           "ok": true,
-          "detail": "无"
+          "detail": "firstPlay=21ms"
         },
         {
-          "id": "one-expr-one-reply",
-          "name": "两屏记录：1 条表达者表达 + 1 条搭档引用回复",
+          "id": "S0.5",
+          "name": "中段未到→显式停顿并记录在两段之间",
           "ok": true,
-          "detail": "[{\"role\":\"表达者\",\"kind\":\"表达\",\"value\":\"请等\",\"quote\":\"\"},{\"role\":\"搭档\",\"kind\":\"表达\",\"value\":\"请等\",\"quote\":1,\"quoteId\":\"a72c955a-32ef-43fd-a662-74a171953d52\"}]"
+          "detail": "awaiting#2 等待 171ms；1→2 间隔 172ms"
         },
         {
-          "id": "partner-shows-expression",
-          "name": "搭档屏实际显示「请等」",
+          "id": "S0.6",
+          "name": "已听区间可核算（三段各 ~0.5s 媒体时间）",
           "ok": true,
-          "detail": "表达者表达请等引用这条（#1）"
-        },
-        {
-          "id": "expr-shows-cited-reply",
-          "name": "表达者屏显示搭档回复及引用原话",
-          "ok": true,
-          "detail": "搭档表达引用条目 #1请等引用原话：「请等」"
+          "detail": "1:0.5s 2:0.5s 3:0.5s"
         }
       ],
-      "timings": {
-        "readyAtExprMs": 42.7,
-        "partnerReceiptAtMs": 198.5,
-        "firstExchangeAtMs": 337.3
-      },
-      "records": {
-        "server": [
-          {
-            "id": "a72c955a-32ef-43fd-a662-74a171953d52",
-            "role": "表达者",
-            "kind": "表达",
-            "value": "请等",
-            "quote": ""
-          },
-          {
-            "id": "0d41b818-01a4-4e45-8fd8-3e18cf5b99a5",
-            "role": "搭档",
-            "kind": "表达",
-            "value": "请等",
-            "quote": 1,
-            "quoteId": "a72c955a-32ef-43fd-a662-74a171953d52",
-            "quoteText": "请等"
-          }
-        ],
-        "exprScreen": {
-          "draft": "请等",
-          "state": "表达已送达",
-          "received": [
-            {
-              "id": "0d41b818-01a4-4e45-8fd8-3e18cf5b99a5",
-              "kind": "表达",
-              "text": "搭档表达引用条目 #1请等引用原话：「请等」"
-            }
-          ],
-          "archive": [],
-          "waitLabel": "请等",
-          "toolsHidden": true,
-          "firstExchangeAt": 337.30000000074506
+      "errors": []
+    },
+    {
+      "id": "S1",
+      "name": "受控网络：下一段先到不提前播",
+      "checks": [
+        {
+          "id": "S1.1",
+          "name": "等待中段时无提前播放下一段（无 704Hz 抢播）",
+          "ok": true,
+          "detail": "等待窗口 704Hz 出声采样=0"
         },
-        "partnerScreen": {
-          "draft": "请等",
-          "state": "表达已送达",
-          "received": [
-            {
-              "id": "a72c955a-32ef-43fd-a662-74a171953d52",
-              "kind": "表达",
-              "text": "表达者表达请等引用这条（#1）"
-            }
-          ],
-          "archive": [],
-          "waitLabel": "请等",
-          "toolsHidden": true,
-          "firstExchangeAt": null
+        {
+          "id": "S1.2",
+          "name": "等待期有标明停顿（stalls 记录 clip-2）",
+          "ok": true,
+          "detail": "#2:162ms"
+        },
+        {
+          "id": "S1.3",
+          "name": "最终顺序仍为 1→2→3",
+          "ok": true,
+          "detail": "1→2→3"
+        },
+        {
+          "id": "S1.4",
+          "name": "等待不计入已听：clip-2 已听≈0.5s 而非含等待",
+          "ok": true,
+          "detail": "clip2 endMedia=0.5s"
+        },
+        {
+          "id": "S1.5",
+          "name": "已取得但未播出录音被记录（预取清单可用）",
+          "ok": true,
+          "detail": "未播出清单=[]"
         }
-      },
-      "resources": {
-        "expr": [
-          {
-            "path": "/app.js",
-            "startTime": 14.1,
-            "duration": 11.1,
-            "transferSize": 19495,
-            "encodedBodySize": 19195,
-            "initiatorType": "script"
-          },
-          {
-            "path": "/messages",
-            "startTime": 43.6,
-            "duration": 6.2,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 90.8,
-            "duration": 14.2,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 133,
-            "duration": 54.9,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 193.4,
-            "duration": 9.8,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 223.5,
-            "duration": 9.6,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 313.1,
-            "duration": 5.1,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 329.7,
-            "duration": 6.1,
-            "transferSize": 419,
-            "encodedBodySize": 119,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 386.1,
-            "duration": 7,
-            "transferSize": 608,
-            "encodedBodySize": 308,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 410.8,
-            "duration": 7.3,
-            "transferSize": 608,
-            "encodedBodySize": 308,
-            "initiatorType": "fetch"
-          }
-        ],
-        "partner": [
-          {
-            "path": "/app.js",
-            "startTime": 64.5,
-            "duration": 13.7,
-            "transferSize": 19495,
-            "encodedBodySize": 19195,
-            "initiatorType": "script"
-          },
-          {
-            "path": "/messages",
-            "startTime": 91.4,
-            "duration": 62.7,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 151.8,
-            "duration": 7.6,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 185.6,
-            "duration": 7.3,
-            "transferSize": 302,
-            "encodedBodySize": 2,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 202.3,
-            "duration": 6.2,
-            "transferSize": 608,
-            "encodedBodySize": 308,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 253.3,
-            "duration": 11.7,
-            "transferSize": 608,
-            "encodedBodySize": 308,
-            "initiatorType": "fetch"
-          },
-          {
-            "path": "/messages",
-            "startTime": 270.4,
-            "duration": 6.5,
-            "transferSize": 608,
-            "encodedBodySize": 308,
-            "initiatorType": "fetch"
-          }
-        ],
-        "requestPathsExpr": [
-          "/",
-          "/app.js",
-          "/messages",
-          "/events"
-        ],
-        "requestPathsPartner": [
-          "/",
-          "/app.js",
-          "/messages",
-          "/events"
-        ]
-      }
+      ],
+      "errors": []
     },
     {
       "id": "S2",
-      "name": "准备草稿·换卡不变·引用回复",
+      "name": "撤回：200ms 静音、文字可读",
       "checks": [
         {
-          "id": "draft-composed",
-          "name": "草稿句条由词块组成（请等+我想喝水）",
+          "id": "S2.1",
+          "name": "撤回后 200ms 内该句声音停止（元素暂停且声源摘除）",
           "ok": true,
-          "detail": "draft=\"请等我想喝水\""
+          "detail": "撤回后首个采样 paused=true src=false；声能 200ms 内归零于 94ms；无新片段混入=true"
         },
         {
-          "id": "draft-not-on-server",
-          "name": "未确认草稿不上送服务器",
+          "id": "S2.2",
+          "name": "应用记录撤回延迟 ≤200ms",
           "ok": true,
-          "detail": "serverMessages=0"
+          "detail": "记录 latency=2ms（stoppedActive=true）"
         },
         {
-          "id": "draft-not-on-partner",
-          "name": "搭档屏无草稿、无该句条",
+          "id": "S2.3",
+          "name": "撤回后文字仍可读（含“已撤回”标注）",
           "ok": true,
-          "detail": "partnerDraft=\"\", msgs=0"
+          "detail": "transcript=\"请稍候，随后到门口取件已撤回（文字仍可读）\""
         },
         {
-          "id": "first-expression-stored",
-          "name": "第一条「请等」已确认入库",
+          "id": "S2.4",
+          "name": "撤回后重试不再出声",
           "ok": true,
-          "detail": "22cf69c9-92e2-4c11-90ca-9da93fd4c5bd"
+          "detail": "重试窗口出声采样=0"
         },
         {
-          "id": "card-changed",
-          "name": "编辑保存后词卡按钮文案更新",
+          "id": "S2.5",
+          "name": "重试后文字仍可读",
           "ok": true,
-          "detail": "#wait=\"请稍等一下\""
+          "detail": "请稍候，随后到门口取件已撤回（文字仍可读）"
         },
         {
-          "id": "delivered-original-immutable",
-          "name": "换卡后已送达原话保持「请等」",
+          "id": "S2.6",
+          "name": "预取片段未在撤回后播出（prefetchedNotPlayed 非空且为 3）",
           "ok": true,
-          "detail": "stored=\"请等\""
-        },
-        {
-          "id": "partner-still-sees-original",
-          "name": "搭档屏已送达记录仍是原话",
-          "ok": true,
-          "detail": "表达者表达请等引用这条（#1）"
-        },
-        {
-          "id": "new-card-new-expression",
-          "name": "换卡后新确认使用新词卡文案且旧条不变",
-          "ok": true,
-          "detail": "[\"请等\",\"请稍等一下\"]"
-        },
-        {
-          "id": "partner-reply-quotes-real",
-          "name": "搭档回复携带真实引用（序号/id/原文）",
-          "ok": true,
-          "detail": "{\"quote\":1,\"quoteId\":\"22cf69c9-92e2-4c11-90ca-9da93fd4c5bd\",\"quoteText\":\"请等\"}"
-        },
-        {
-          "id": "expr-sees-quote-block",
-          "name": "表达者屏展示引用原话块",
-          "ok": true,
-          "detail": "搭档表达引用条目 #1我收到了，这就来引用原话：「请等」"
+          "detail": "[{\"clip\":3,\"tone\":704,\"phrase\":\"门口取件\",\"readyWall\":203,\"waitMs\":31}]"
         }
       ],
-      "timings": {
-        "draftText": "请等我想喝水"
-      },
-      "records": {
-        "beforeConfirm": {
-          "server": [],
-          "exprDraft": "请等我想喝水",
-          "partnerDraft": "",
-          "partnerMsgCount": 0
-        },
-        "server": [
-          {
-            "id": "22cf69c9-92e2-4c11-90ca-9da93fd4c5bd",
-            "role": "表达者",
-            "kind": "表达",
-            "value": "请等",
-            "quote": ""
-          },
-          {
-            "id": "6ee61d83-6450-4107-ba99-683cbd3db9eb",
-            "role": "表达者",
-            "kind": "表达",
-            "value": "请稍等一下",
-            "quote": ""
-          },
-          {
-            "id": "b9207a54-5068-4c70-bef5-9717d4ecdfb9",
-            "role": "搭档",
-            "kind": "表达",
-            "value": "我收到了，这就来",
-            "quote": 1,
-            "quoteId": "22cf69c9-92e2-4c11-90ca-9da93fd4c5bd",
-            "quoteText": "请等"
-          }
-        ],
-        "exprScreen": {
-          "draft": "请稍等一下",
-          "state": "词卡编辑就绪",
-          "received": [
-            {
-              "id": "b9207a54-5068-4c70-bef5-9717d4ecdfb9",
-              "kind": "表达",
-              "text": "搭档表达引用条目 #1我收到了，这就来引用原话：「请等」"
-            }
-          ],
-          "archive": [],
-          "waitLabel": "请稍等一下",
-          "toolsHidden": false,
-          "firstExchangeAt": 4511.199999999255
-        },
-        "partnerScreen": {
-          "draft": "",
-          "state": "表达已送达",
-          "received": [
-            {
-              "id": "22cf69c9-92e2-4c11-90ca-9da93fd4c5bd",
-              "kind": "表达",
-              "text": "表达者表达请等引用这条（#1）"
-            },
-            {
-              "id": "6ee61d83-6450-4107-ba99-683cbd3db9eb",
-              "kind": "表达",
-              "text": "表达者表达请稍等一下引用这条（#2）"
-            }
-          ],
-          "archive": [],
-          "waitLabel": "请等",
-          "toolsHidden": true,
-          "firstExchangeAt": null
-        }
-      },
-      "resources": []
+      "errors": []
     },
     {
       "id": "S3",
-      "name": "暂停恢复与慢入口应急暂停",
+      "name": "中途选另一句：旧句立即停、只出新句",
       "checks": [
         {
-          "id": "pause-delivered",
-          "name": "暂停独立送达两屏记录",
+          "id": "S3.1",
+          "name": "切到 B 后实际输出 B(829)",
           "ok": true,
-          "detail": "wall=40ms；[[\"表达者\",\"暂停\"]]"
+          "detail": "片段序列 1→4"
         },
         {
-          "id": "draft-kept-while-paused",
-          "name": "暂停后准备的句条留在表达者屏",
+          "id": "S3.2",
+          "name": "切走后 A 不再继续播（无 clip3 抢播）",
           "ok": true,
-          "detail": "draft=\"我想喝水\""
+          "detail": "A 段出现=0"
         },
         {
-          "id": "send-blocked-while-paused",
-          "name": "暂停期间确认不产生表达",
+          "id": "S3.3",
+          "name": "A 记录为 superseded、B 完整",
           "ok": true,
-          "detail": "expr表达=0；state=\"已暂停：准备好的句条留在本屏，恢复后也不会自动代发，请手动确认\""
+          "detail": "A=superseded, B=done"
         },
         {
-          "id": "resume-event-only",
-          "name": "恢复只产生恢复事件",
+          "id": "S3.4",
+          "name": "B 起播 ≤500ms",
           "ok": true,
-          "detail": "lastControl=恢复"
-        },
-        {
-          "id": "draft-survives-resume",
-          "name": "恢复后句条仍在本人屏",
-          "ok": true,
-          "detail": "draft=\"我想喝水\""
-        },
-        {
-          "id": "resume-no-auto-send",
-          "name": "恢复不代发草稿（等待 800ms 无表达）",
-          "ok": true,
-          "detail": "expr表达=0"
-        },
-        {
-          "id": "manual-confirm-after-resume",
-          "name": "恢复后本人手动确认才送达草稿",
-          "ok": true,
-          "detail": "[[\"表达者\",\"暂停\",\"\"],[\"表达者\",\"恢复\",\"\"],[\"表达者\",\"表达\",\"我想喝水\"]]"
-        },
-        {
-          "id": "slow-urgent-pause",
-          "name": "slow-entry 应急暂停在词卡就绪前独立送达",
-          "ok": true,
-          "detail": "urgentWall=35ms；pauseAckPerf=331ms；cardsReadyPerf=1049ms"
-        },
-        {
-          "id": "slow-cards-still-work",
-          "name": "词卡就绪并恢复后普通表达流程完整可用",
-          "ok": true,
-          "detail": "[[\"表达者\",\"暂停\",\"\"],[\"表达者\",\"恢复\",\"\"],[\"表达者\",\"表达\",\"请等\"]]"
+          "detail": "B firstPlay=24ms"
         }
       ],
-      "timings": {
-        "pauseDeliveryWallMs": 40,
-        "draftWhilePaused": "我想喝水",
-        "slowUrgentPauseWallMs": 35,
-        "slowMarks": {
-          "urgentClickAt": 321,
-          "lastAckAt": 331.2999999988824,
-          "cardsReadyAt": 1049
-        }
-      },
-      "records": {
-        "server": [
-          {
-            "id": "4fd22751-04ab-4d4c-9956-2f70ed71455a",
-            "role": "表达者",
-            "kind": "暂停",
-            "value": ""
-          },
-          {
-            "id": "5a21d65a-0e41-40f1-94db-2e62b70de9be",
-            "role": "表达者",
-            "kind": "恢复",
-            "value": ""
-          },
-          {
-            "id": "8c582810-161b-40ae-847a-0ba23e411fd9",
-            "role": "表达者",
-            "kind": "表达",
-            "value": "我想喝水",
-            "quote": ""
-          }
-        ],
-        "exprScreen": {
-          "draft": "我想喝水",
-          "state": "表达已送达",
-          "received": [],
-          "archive": [],
-          "waitLabel": "请等",
-          "toolsHidden": true,
-          "firstExchangeAt": null
-        },
-        "partnerScreen": {
-          "draft": "",
-          "state": "可沟通",
-          "received": [
-            {
-              "id": "4fd22751-04ab-4d4c-9956-2f70ed71455a",
-              "kind": "暂停",
-              "text": "表达者暂停已暂停"
-            },
-            {
-              "id": "5a21d65a-0e41-40f1-94db-2e62b70de9be",
-              "kind": "恢复",
-              "text": "表达者恢复已恢复"
-            },
-            {
-              "id": "8c582810-161b-40ae-847a-0ba23e411fd9",
-              "kind": "表达",
-              "text": "表达者表达我想喝水引用这条（#1）"
-            }
-          ],
-          "archive": [],
-          "waitLabel": "请等",
-          "toolsHidden": true,
-          "firstExchangeAt": null
-        },
-        "slowServer": [
-          {
-            "id": "9e550137-06a6-4aeb-bbbf-92859e706f83",
-            "role": "表达者",
-            "kind": "暂停",
-            "value": ""
-          },
-          {
-            "id": "55f31162-0dfa-4960-8bb5-36b0b23d1a38",
-            "role": "表达者",
-            "kind": "恢复",
-            "value": ""
-          },
-          {
-            "id": "4c561b50-02f6-4448-a623-236c15b2fc34",
-            "role": "表达者",
-            "kind": "表达",
-            "value": "请等",
-            "quote": ""
-          }
-        ]
-      },
-      "resources": []
+      "errors": []
     },
     {
       "id": "S4",
-      "name": "连接异常重试幂等·重新确认另一条·恢复去重",
+      "name": "切后台再回来",
       "checks": [
         {
-          "id": "abort-client-fault",
-          "name": "故障注入：首次确认失败且服务端无记录",
+          "id": "S4.1",
+          "name": "后台时播放暂停（currentTime 不前进）",
           "ok": true,
-          "detail": "cid=a79345c8；server=0"
+          "detail": "hidden 期间 currentTime 0.14→0.14"
         },
         {
-          "id": "retry-same-id-one-row",
-          "name": "重试同一次确认只产生一条表达（同 id 去重）",
+          "id": "S4.2",
+          "name": "回到前台后继续并播完全部三段",
           "ok": true,
-          "detail": "同id行=1；表达者表达=1；搭档屏请等=1"
+          "detail": "已听 1,2,3"
         },
         {
-          "id": "reconfirm-new-row",
-          "name": "本人重新确认相同内容是另一条（新 id）",
+          "id": "S4.3",
+          "name": "已听区间不因后台重复计数",
           "ok": true,
-          "detail": "rows=2；distinctIds=2；搭档屏请等=2"
-        },
-        {
-          "id": "response-lost-server-has",
-          "name": "响应丢失但服务端已收到该确认",
-          "ok": true,
-          "detail": "upstreamStatus=200"
-        },
-        {
-          "id": "retry-after-response-loss-once",
-          "name": "响应丢失后重试同一次确认仍只有一条",
-          "ok": true,
-          "detail": "表达行数=1；id匹配=true"
-        },
-        {
-          "id": "restore-no-redeliver",
-          "name": "窗口恢复后已送达表达不重复发送",
-          "ok": true,
-          "detail": "服务端记录=1；重载前POST=1；重载后POST=1"
-        },
-        {
-          "id": "restore-pending-retry-same-id",
-          "name": "恢复后未确认的同一次确认重试仍只一条",
-          "ok": true,
-          "detail": "restoredId匹配=true；记录数=1"
+          "detail": "1:0.5 2:0.5 3:0.5"
         }
       ],
-      "timings": {},
-      "records": {
-        "retryAbort": {
-          "server": [
-            {
-              "id": "a79345c8-013e-41bc-a6d2-447517fcd8ad",
-              "role": "表达者",
-              "kind": "表达",
-              "value": "请等",
-              "quote": ""
-            },
-            {
-              "id": "3e0fb0d1-e7b9-4624-a842-59648aa07fd7",
-              "role": "表达者",
-              "kind": "表达",
-              "value": "请等",
-              "quote": ""
-            }
-          ],
-          "exprScreen": {
-            "draft": "请等",
-            "state": "表达已送达",
-            "received": [],
-            "archive": [],
-            "waitLabel": "请等",
-            "toolsHidden": true,
-            "firstExchangeAt": null
-          },
-          "partnerScreen": {
-            "draft": "",
-            "state": "可沟通",
-            "received": [
-              {
-                "id": "a79345c8-013e-41bc-a6d2-447517fcd8ad",
-                "kind": "表达",
-                "text": "表达者表达请等引用这条（#1）"
-              },
-              {
-                "id": "3e0fb0d1-e7b9-4624-a842-59648aa07fd7",
-                "kind": "表达",
-                "text": "表达者表达请等引用这条（#2）"
-              }
-            ],
-            "archive": [],
-            "waitLabel": "请等",
-            "toolsHidden": true,
-            "firstExchangeAt": null
-          }
-        },
-        "retryResponseLost": {
-          "server": [
-            {
-              "id": "a07a0f4b-4422-4a69-81f5-ee3b49eeffae",
-              "role": "表达者",
-              "kind": "表达",
-              "value": "请等",
-              "quote": ""
-            }
-          ]
-        },
-        "restore": {
-          "server": [
-            {
-              "id": "14aefaf9-26d2-4d12-be95-b638d3943d6a",
-              "role": "表达者",
-              "kind": "表达",
-              "value": "请等",
-              "quote": ""
-            }
-          ],
-          "stateAfterReload": "上次确认已送达（窗口恢复不会重复发送）"
-        },
-        "restorePending": {
-          "server": [
-            {
-              "id": "bd142cb2-4d48-4495-a215-bd8628267b73",
-              "role": "表达者",
-              "kind": "表达",
-              "value": "请等",
-              "quote": ""
-            }
-          ]
-        }
-      },
-      "resources": []
+      "errors": []
     },
     {
       "id": "S5",
-      "name": "仅发言·首次回看·再开编辑 的等待与资源",
+      "name": "暂停不累计试听时间",
       "checks": [
         {
-          "id": "speak-only-no-lazy-resource",
-          "name": "仅发言阶段未加载编辑/回看资源",
+          "id": "S5.1",
+          "name": "暂停期间播放时钟不前进",
           "ok": true,
-          "detail": "仅 / 与 /app.js、/messages"
+          "detail": "paused=true，currentTime 0.171→0.171（暂停 700ms）"
         },
         {
-          "id": "first-review-renders",
-          "name": "发言后首次回看完整渲染（标题+条目）",
+          "id": "S5.2",
+          "name": "已听媒体时间不含暂停（合计≈1.5s）",
           "ok": true,
-          "detail": "title=\"（往次回看）\" items=[\"先请等\"]"
+          "detail": "合计已听 1.50s"
         },
         {
-          "id": "first-review-waits-650",
-          "name": "首次回看实际等待约 650ms（附件延迟注入生效）",
+          "id": "S5.3",
+          "name": "暂停后续播完成",
           "ok": true,
-          "detail": "resourceDuration=658.1ms；wall=820ms；appWait=659ms；HTTP=200"
-        },
-        {
-          "id": "editor-first-open",
-          "name": "首次打开编辑工具完整可用（标题就绪、面板展开）",
-          "ok": true,
-          "detail": "wall=696ms；resourceDuration=663ms；HTTP=200"
-        },
-        {
-          "id": "editor-reopen-instant-cached",
-          "name": "再打开编辑即时可用且不重复取得 /tools.js",
-          "ok": true,
-          "detail": "wall=61ms；/tools.js请求数=1；资源条目=1；appWait=13.3ms"
-        },
-        {
-          "id": "editor-save-works",
-          "name": "编辑器保存词卡生效",
-          "ok": true,
-          "detail": "#wait=\"不客气\""
+          "detail": "1,2,3"
         }
       ],
-      "timings": {
-        "speakOnly": {
-          "boardReadyAtMs": 52.1,
-          "confirmAckPerfMs": 231.4,
-          "clickToAckApproxMs": 179.3,
-          "resources": [
-            {
-              "path": "/app.js",
-              "startTime": 15.1,
-              "duration": 19.4,
-              "transferSize": 19495,
-              "encodedBodySize": 19195,
-              "initiatorType": "script"
-            },
-            {
-              "path": "/messages",
-              "startTime": 53.7,
-              "duration": 28,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 96.5,
-              "duration": 10.4,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 112.4,
-              "duration": 4.6,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 142.9,
-              "duration": 13.9,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 173,
-              "duration": 10.9,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 202.8,
-              "duration": 10.6,
-              "transferSize": 302,
-              "encodedBodySize": 2,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 220.9,
-              "duration": 9.8,
-              "transferSize": 419,
-              "encodedBodySize": 119,
-              "initiatorType": "fetch"
-            },
-            {
-              "path": "/messages",
-              "startTime": 232.4,
-              "duration": 6.5,
-              "transferSize": 419,
-              "encodedBodySize": 119,
-              "initiatorType": "fetch"
-            }
-          ],
-          "forbiddenEarly": []
+      "errors": []
+    },
+    {
+      "id": "S6",
+      "name": "同名异版与正文可单独使用",
+      "checks": [
+        {
+          "id": "S6.1",
+          "name": "两条表达正文同名",
+          "ok": true,
+          "detail": "A=\"请稍候，随后到门口取件\" B=\"请稍候，随后到门口取件\""
         },
-        "firstReview": {
-          "wallClickToRenderMs": 820,
-          "appMeasuredWaitMs": 658.7,
-          "resource": {
-            "path": "/history.json",
-            "startTime": 280.7,
-            "duration": 658.1,
-            "transferSize": 353,
-            "encodedBodySize": 53,
-            "initiatorType": "fetch"
-          },
-          "httpStatus": 200,
-          "title": "（往次回看）",
-          "items": [
-            "先请等"
-          ]
+        {
+          "id": "S6.2",
+          "name": "B 为整句重录，实际输出 829Hz",
+          "ok": true,
+          "detail": "B 片段 4"
         },
-        "editorFirstOpen": {
-          "wallClickToReadyMs": 696,
-          "appMeasuredWaitMs": 664.3,
-          "resource": {
-            "path": "/tools.js",
-            "startTime": 1100.1,
-            "duration": 663,
-            "transferSize": 646,
-            "encodedBodySize": 346,
-            "initiatorType": "script"
-          },
-          "httpStatus": 200
+        {
+          "id": "S6.3",
+          "name": "切换到仅文字时停止出声",
+          "ok": true,
+          "detail": "仅文字窗口出声采样=0"
         },
-        "editorReopen": {
-          "wallClickToReadyMs": 61,
-          "appMeasuredWaitMs": 13.3,
-          "toolsJsResourceEntries": 1,
-          "toolsJsNetworkRequests": 1,
-          "cached": true
+        {
+          "id": "S6.4",
+          "name": "正文在仅文字模式下可读",
+          "ok": true,
+          "detail": "请稍候，随后到门口取件"
+        },
+        {
+          "id": "S6.5",
+          "name": "合成音频样例可服务（clip 清单含延迟标注）",
+          "ok": true,
+          "detail": "{\"clip-1\":{\"bytes\":8044,\"delayMs\":0},\"clip-2\":{\"bytes\":8044,\"delayMs\":700},\"clip-3\":{\"bytes\":8044,\"delayMs\":0},\"clip-4\":{\"bytes\":8044,\"delayMs\":0}}"
         }
-      },
-      "records": {
-        "finalScreen": {
-          "draft": "请等",
-          "state": "词卡已保存为「不客气」；此前已送达的原话保持原样",
-          "received": [],
-          "archive": [
-            "先请等"
-          ],
-          "waitLabel": "不客气",
-          "toolsHidden": false,
-          "firstExchangeAt": null
+      ],
+      "errors": []
+    },
+    {
+      "id": "S7",
+      "name": "跨会话撤回（本人屏→搭档屏，经服务端 SSE）",
+      "checks": [
+        {
+          "id": "S7.1",
+          "name": "本人屏撤回经服务端送达搭档屏并停止出声",
+          "ok": true,
+          "detail": "SSE 到达后首采样 paused=true；200ms 内声能归零=true"
+        },
+        {
+          "id": "S7.2",
+          "name": "撤回推送到达后即静音（服务端推送延迟记录）",
+          "ok": true,
+          "detail": "服务端推送→本地静音 1ms（source=sse）"
+        },
+        {
+          "id": "S7.3",
+          "name": "搭档屏正文保持可读",
+          "ok": true,
+          "detail": "请稍候，随后到门口取件已撤回（文字仍可读）"
+        },
+        {
+          "id": "S7.4",
+          "name": "本人屏显示已撤回状态",
+          "ok": true,
+          "detail": "A 已撤回；搭档屏已停止该句声音，文字仍可读"
         }
-      },
-      "resources": []
+      ],
+      "errors": []
     }
   ],
-  "serverTiming": [
+  "checks": [
     {
-      "seq": 17,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=cold",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S0",
+      "id": "S0.1",
+      "name": "首次真实起播 ≤500ms",
+      "ok": true,
+      "detail": "起播 116ms（频谱实测）"
     },
     {
-      "seq": 18,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=cold",
-      "status": 200,
-      "ms": 0.6
+      "scenario": "S0",
+      "id": "S0.2",
+      "name": "按确认词序播放 1→2→3（454→579→704）",
+      "ok": true,
+      "detail": "实测顺序 1→2→3"
     },
     {
-      "seq": 86,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=draft",
-      "status": 200,
-      "ms": 0.6
+      "scenario": "S0",
+      "id": "S0.3",
+      "name": "三段都出声且无混入 B(829)",
+      "ok": true,
+      "detail": "实测片段 1,2,3"
     },
     {
-      "seq": 112,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=draft",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S0",
+      "id": "S0.4",
+      "name": "应用记录 firstPlay ≤500ms",
+      "ok": true,
+      "detail": "firstPlay=21ms"
     },
     {
-      "seq": 136,
-      "method": "GET",
-      "path": "/tools.js",
-      "query": "",
-      "status": 200,
-      "ms": 654.9
+      "scenario": "S0",
+      "id": "S0.5",
+      "name": "中段未到→显式停顿并记录在两段之间",
+      "ok": true,
+      "detail": "awaiting#2 等待 171ms；1→2 间隔 172ms"
     },
     {
-      "seq": 333,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=draft",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S0",
+      "id": "S0.6",
+      "name": "已听区间可核算（三段各 ~0.5s 媒体时间）",
+      "ok": true,
+      "detail": "1:0.5s 2:0.5s 3:0.5s"
     },
     {
-      "seq": 363,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=pause",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S1",
+      "id": "S1.1",
+      "name": "等待中段时无提前播放下一段（无 704Hz 抢播）",
+      "ok": true,
+      "detail": "等待窗口 704Hz 出声采样=0"
     },
     {
-      "seq": 421,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=pause",
-      "status": 200,
-      "ms": 0.4
+      "scenario": "S1",
+      "id": "S1.2",
+      "name": "等待期有标明停顿（stalls 记录 clip-2）",
+      "ok": true,
+      "detail": "#2:162ms"
     },
     {
-      "seq": 480,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=pause",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S1",
+      "id": "S1.3",
+      "name": "最终顺序仍为 1→2→3",
+      "ok": true,
+      "detail": "1→2→3"
     },
     {
-      "seq": 511,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=slow",
-      "status": 200,
-      "ms": 2.1
+      "scenario": "S1",
+      "id": "S1.4",
+      "name": "等待不计入已听：clip-2 已听≈0.5s 而非含等待",
+      "ok": true,
+      "detail": "clip2 endMedia=0.5s"
     },
     {
-      "seq": 561,
-      "method": "GET",
-      "path": "/cards-ready",
-      "query": "",
-      "status": 200,
-      "ms": 1000.3
+      "scenario": "S1",
+      "id": "S1.5",
+      "name": "已取得但未播出录音被记录（预取清单可用）",
+      "ok": true,
+      "detail": "未播出清单=[]"
     },
     {
-      "seq": 566,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=slow",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S2",
+      "id": "S2.1",
+      "name": "撤回后 200ms 内该句声音停止（元素暂停且声源摘除）",
+      "ok": true,
+      "detail": "撤回后首个采样 paused=true src=false；声能 200ms 内归零于 94ms；无新片段混入=true"
     },
     {
-      "seq": 573,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=slow",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S2",
+      "id": "S2.2",
+      "name": "应用记录撤回延迟 ≤200ms",
+      "ok": true,
+      "detail": "记录 latency=2ms（stoppedActive=true）"
     },
     {
-      "seq": 622,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=retryabort",
-      "status": 200,
-      "ms": 3.1
+      "scenario": "S2",
+      "id": "S2.3",
+      "name": "撤回后文字仍可读（含“已撤回”标注）",
+      "ok": true,
+      "detail": "transcript=\"请稍候，随后到门口取件已撤回（文字仍可读）\""
     },
     {
-      "seq": 628,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=retryabort",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S2",
+      "id": "S2.4",
+      "name": "撤回后重试不再出声",
+      "ok": true,
+      "detail": "重试窗口出声采样=0"
     },
     {
-      "seq": 641,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=retryresp",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S2",
+      "id": "S2.5",
+      "name": "重试后文字仍可读",
+      "ok": true,
+      "detail": "请稍候，随后到门口取件已撤回（文字仍可读）"
     },
     {
-      "seq": 645,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=retryresp",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S2",
+      "id": "S2.6",
+      "name": "预取片段未在撤回后播出（prefetchedNotPlayed 非空且为 3）",
+      "ok": true,
+      "detail": "[{\"clip\":3,\"tone\":704,\"phrase\":\"门口取件\",\"readyWall\":203,\"waitMs\":31}]"
     },
     {
-      "seq": 666,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=restore",
-      "status": 200,
-      "ms": 0.2
+      "scenario": "S3",
+      "id": "S3.1",
+      "name": "切到 B 后实际输出 B(829)",
+      "ok": true,
+      "detail": "片段序列 1→4"
     },
     {
-      "seq": 718,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=restore-pending",
-      "status": 200,
-      "ms": 0.3
+      "scenario": "S3",
+      "id": "S3.2",
+      "name": "切走后 A 不再继续播（无 clip3 抢播）",
+      "ok": true,
+      "detail": "A 段出现=0"
     },
     {
-      "seq": 730,
-      "method": "POST",
-      "path": "/messages",
-      "query": "pair=timing",
-      "status": 200,
-      "ms": 0.5
+      "scenario": "S3",
+      "id": "S3.3",
+      "name": "A 记录为 superseded、B 完整",
+      "ok": true,
+      "detail": "A=superseded, B=done"
     },
     {
-      "seq": 755,
-      "method": "GET",
-      "path": "/history.json",
-      "query": "",
-      "status": 200,
-      "ms": 653.2
+      "scenario": "S3",
+      "id": "S3.4",
+      "name": "B 起播 ≤500ms",
+      "ok": true,
+      "detail": "B firstPlay=24ms"
     },
     {
-      "seq": 783,
-      "method": "GET",
-      "path": "/tools.js",
-      "query": "",
-      "status": 200,
-      "ms": 654.9
+      "scenario": "S4",
+      "id": "S4.1",
+      "name": "后台时播放暂停（currentTime 不前进）",
+      "ok": true,
+      "detail": "hidden 期间 currentTime 0.14→0.14"
+    },
+    {
+      "scenario": "S4",
+      "id": "S4.2",
+      "name": "回到前台后继续并播完全部三段",
+      "ok": true,
+      "detail": "已听 1,2,3"
+    },
+    {
+      "scenario": "S4",
+      "id": "S4.3",
+      "name": "已听区间不因后台重复计数",
+      "ok": true,
+      "detail": "1:0.5 2:0.5 3:0.5"
+    },
+    {
+      "scenario": "S5",
+      "id": "S5.1",
+      "name": "暂停期间播放时钟不前进",
+      "ok": true,
+      "detail": "paused=true，currentTime 0.171→0.171（暂停 700ms）"
+    },
+    {
+      "scenario": "S5",
+      "id": "S5.2",
+      "name": "已听媒体时间不含暂停（合计≈1.5s）",
+      "ok": true,
+      "detail": "合计已听 1.50s"
+    },
+    {
+      "scenario": "S5",
+      "id": "S5.3",
+      "name": "暂停后续播完成",
+      "ok": true,
+      "detail": "1,2,3"
+    },
+    {
+      "scenario": "S6",
+      "id": "S6.1",
+      "name": "两条表达正文同名",
+      "ok": true,
+      "detail": "A=\"请稍候，随后到门口取件\" B=\"请稍候，随后到门口取件\""
+    },
+    {
+      "scenario": "S6",
+      "id": "S6.2",
+      "name": "B 为整句重录，实际输出 829Hz",
+      "ok": true,
+      "detail": "B 片段 4"
+    },
+    {
+      "scenario": "S6",
+      "id": "S6.3",
+      "name": "切换到仅文字时停止出声",
+      "ok": true,
+      "detail": "仅文字窗口出声采样=0"
+    },
+    {
+      "scenario": "S6",
+      "id": "S6.4",
+      "name": "正文在仅文字模式下可读",
+      "ok": true,
+      "detail": "请稍候，随后到门口取件"
+    },
+    {
+      "scenario": "S6",
+      "id": "S6.5",
+      "name": "合成音频样例可服务（clip 清单含延迟标注）",
+      "ok": true,
+      "detail": "{\"clip-1\":{\"bytes\":8044,\"delayMs\":0},\"clip-2\":{\"bytes\":8044,\"delayMs\":700},\"clip-3\":{\"bytes\":8044,\"delayMs\":0},\"clip-4\":{\"bytes\":8044,\"delayMs\":0}}"
+    },
+    {
+      "scenario": "S7",
+      "id": "S7.1",
+      "name": "本人屏撤回经服务端送达搭档屏并停止出声",
+      "ok": true,
+      "detail": "SSE 到达后首采样 paused=true；200ms 内声能归零=true"
+    },
+    {
+      "scenario": "S7",
+      "id": "S7.2",
+      "name": "撤回推送到达后即静音（服务端推送延迟记录）",
+      "ok": true,
+      "detail": "服务端推送→本地静音 1ms（source=sse）"
+    },
+    {
+      "scenario": "S7",
+      "id": "S7.3",
+      "name": "搭档屏正文保持可读",
+      "ok": true,
+      "detail": "请稍候，随后到门口取件已撤回（文字仍可读）"
+    },
+    {
+      "scenario": "S7",
+      "id": "S7.4",
+      "name": "本人屏显示已撤回状态",
+      "ok": true,
+      "detail": "A 已撤回；搭档屏已停止该句声音，文字仍可读"
     }
   ],
-  "consoleErrors": [
-    {
-      "page": "S4a-表达者",
-      "kind": "console.error",
-      "message": "Failed to load resource: net::ERR_FAILED",
-      "expected": true
-    },
-    {
-      "page": "S4b-表达者",
-      "kind": "console.error",
-      "message": "Failed to load resource: net::ERR_FAILED",
-      "expected": true
-    },
-    {
-      "page": "S4c-表达者",
-      "kind": "console.error",
-      "message": "Failed to load resource: net::ERR_FAILED",
-      "expected": true
-    },
-    {
-      "page": "S4d-表达者",
-      "kind": "console.error",
-      "message": "Failed to load resource: net::ERR_FAILED",
-      "expected": true
-    }
-  ],
-  "finishedAt": "2026-12-09T03:18:15.683Z",
   "summary": {
-    "total": 40,
-    "passed": 40,
-    "failed": 0
-  }
+    "total": 36,
+    "passed": 36,
+    "failed": 0,
+    "allPassed": true
+  },
+  "durationMs": 18891
 }

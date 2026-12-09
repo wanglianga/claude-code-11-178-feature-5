@@ -1,8 +1,8 @@
 services:
   board:
     build: .
-    image: aac-dual-screen-board:178
-    container_name: aac-board-178
+    image: voice-utterance-board:178-5
+    container_name: voice-board-178-5
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -11,7 +11,4 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-      start_period: 2s
-    # 可选：把端到端验证产生的请求日志/报告持久化到宿主机
-    # volumes:
-    #   - ./reports:/app/reports
+      start_period: 3s

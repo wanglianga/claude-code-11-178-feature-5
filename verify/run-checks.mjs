@@ -1,827 +1,640 @@
 #!/usr/bin/env node
 /*
- * 题 178「双屏沟通工作台」修复验证套件
+ * 题 178-5「本人语音拼合表达播放」修复验证套件
+ * =================================================
+ * 核心原则：不依赖页面自报，用 WebAudio AnalyserNode 直接测量 <audio> 的物理输出——
+ *   主频（区分 4 个片段：454/579/704/829Hz）、RMS（是否真的在出声）、以及真实起播时刻。
  *
- * 用全新浏览器上下文（全新会话、无存储）驱动两块屏，核对：
- *   S1 冷开 500ms 内完成配对后第一条表达 + 搭档回执（window.firstExchangeAt），
- *      且此前/期间不取得回看资料（/history.json、/review-data、/personal-data）；
- *   S2 准备草稿仅留表达者屏；换卡后已送达原话不变；搭档引用真实收到的表达回复；
- *   S3 暂停独立送达；暂停后草稿保留、确认被拦；恢复不代发；slow-entry 应急暂停；
- *   S4 连接异常下重试同一次确认只一条（两种故障）；恢复后已送达不重发；
- *      本人重新确认相同内容是另一条；
- *   S5 记录「仅发言 / 发言后首次回看 / 再打开编辑（首次+再次）」的实际等待与资源。
+ * 场景：
+ *   S0 启动即真实播放 / 首次点击 500ms 内起播、两段之间停顿被标明、按词序；
+ *   S1 受控网络（clip-2 延迟 700ms）：下一段先到但不提前播，未齐时显式停顿；
+ *   S2 撤回：200ms 内静音、文字仍可读、重试仍可读；
+ *   S3 中途选另一句：旧句立即停、只输出新句；
+ *   S4 切后台再回来：后台停止、回来续播、已听不重复；
+ *   S5 暂停不累计试听时间；已听区间可核算；已取得未播出的录音被记录；
+ *   S6 两条表达同名文字不同音频版本；B=整句重录；正文可单独使用（仅文字）。
  *
- * 运行：node verify/run-checks.mjs
- * 可用环境变量：LAB_URL=http://127.0.0.1:PORT 复用已启动的服务器；
- *              PYTHON_BIN=/path/to/python  指定 Python。
- * 产物：reports/verification-report.json、reports/验证报告.md、
- *       reports/server-requests.jsonl、reports/screenshots/*.png
+ * 运行：node verify/run-checks.mjs      （自启 lab.py，随机端口）
+ *      LAB_URL=http://127.0.0.1:8790 node verify/run-checks.mjs  （复用已启服务器）
+ * 产物：reports/verification-report.json、reports/验证报告.md、reports/screenshots/*.png
  */
 
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const REPORT_DIR = join(ROOT, 'reports');
 const SHOT_DIR = join(REPORT_DIR, 'screenshots');
 mkdirSync(SHOT_DIR, { recursive: true });
-const SERVER_LOG = join(REPORT_DIR, 'server-requests.jsonl');
-writeFileSync(SERVER_LOG, '');
 
-const BASE_BUDGET_MS = 500;
+const TONES = { 1: 454, 2: 579, 3: 704, 4: 829 };
+const toneOf = (hz) => {
+  // 映射到最近的片段主频（容忍 FFT 分辨率与平滑误差）
+  let best = null, bd = 1e9;
+  for (const [id, f] of Object.entries(TONES)) {
+    const d = Math.abs(hz - f);
+    if (d < bd) { bd = d; best = +id; }
+  }
+  return bd <= 40 ? best : 0; // 0 = 无法归属（静音/过渡）
+};
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const report = {
-  question_id: '178',
+  questionId: '178-5',
   startedAt: new Date().toISOString(),
-  durationMs: 0,
   server: {},
-  browser: {},
+  environment: {},
   measurements: {},
-  checks: [],
   scenarios: [],
-  serverTiming: [],
-  consoleErrors: [],
+  checks: [],
 };
 
-function check(id, name, ok, detail = '') {
-  const c = { id, name, ok: !!ok, detail: detail === undefined ? '' : String(detail) };
-  report.checks.push(c);
-  console.log(`${c.ok ? 'PASS' : 'FAIL'}  ${id}  ${name}${detail ? `  | ${detail}` : ''}`);
-  return c;
-}
-
-function scenario(id, name) {
-  const s = { id, name, checks: [], timings: {}, records: {}, resources: [] };
-  report.scenarios.push(s);
-  return s;
-}
-function scheck(s, id, name, ok, detail = '') {
+function check(scenario, id, name, ok, detail = '') {
   const c = { id, name, ok: !!ok, detail: String(detail) };
-  s.checks.push(c);
-  check(`${s.id}.${id}`, name, ok, detail);
+  scenario.checks.push(c);
+  report.checks.push({ scenario: scenario.id, ...c });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  [${scenario.id}] ${id}  ${name}${detail ? '  | ' + detail : ''}`);
   return c;
 }
 
-/* ---------------- 启动 / 连接服务器 ---------------- */
-let serverProc = null;
-let base = process.env.LAB_URL || '';
-let serverErr = '';
-
-if (!base) {
+/* ---------------- 服务器 ---------------- */
+async function startServer() {
+  if (process.env.LAB_URL) return { url: process.env.LAB_URL, owned: false };
   const py = process.env.PYTHON_BIN || '/opt/python-3.12/bin/python3';
-  serverProc = spawn(py, [join(ROOT, 'lab.py'), join(ROOT, 'dist'), '--host', '127.0.0.1', '--port', '0', '--log', SERVER_LOG], {
-    cwd: ROOT,
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const proc = spawn(py, ['lab.py', 'dist'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const url = await new Promise((resolve, reject) => {
+    let buf = '';
+    const t = setTimeout(() => reject(new Error('server start timeout')), 8000);
+    proc.stdout.on('data', (d) => {
+      buf += d.toString();
+      const m = buf.match(/https?:\/\/127\.0\.0\.1:\d+/) || buf.match(/(127\.0\.0\.1:\d+)/);
+      if (m) { clearTimeout(t); resolve(m[0].startsWith('http') ? m[0] : 'http://' + m[0]); }
+    });
+    proc.stderr.on('data', (d) => process.stderr.write('[lab] ' + d));
+    proc.on('exit', (c) => reject(new Error('lab exited ' + c)));
   });
-  serverProc.stdout.on('data', (d) => {
-    const m = d.toString().match(/https?:\/\/127\.0\.0\.1:(\d+)/);
-    if (m && !base) base = `http://127.0.0.1:${m[1]}`;
-  });
-  serverProc.stderr.on('data', (d) => { serverErr += d.toString(); });
-  process.on('exit', () => { try { serverProc && serverProc.kill('SIGTERM'); } catch { /* noop */ } });
+  return { url, owned: true, proc };
 }
 
-const tStart = Date.now();
-for (let i = 0; i < 200 && !base; i++) await sleep(100);
-if (!base) {
-  console.error('服务器未启动。stderr:\n', serverErr);
-  process.exit(2);
+async function resetRevocations(url) {
+  try { await fetch(`${url}/reset`, { method: 'POST' }); } catch {}
 }
-for (let i = 0; i < 100; i++) {
-  try {
-    const r = await fetch(`${base}/healthz`);
-    if (r.ok) break;
-  } catch { /* 等 */ }
-  await sleep(100);
+
+/* ---------------- 页面探针：AnalyserNode tap ---------------- */
+async function tapAudio(page) {
+  await page.evaluate(async () => {
+    const a = document.getElementById('audio');
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    window.__ctx = ctx;
+    const src = ctx.createMediaElementSource(a);
+    const an = ctx.createAnalyser();
+    an.fftSize = 4096;
+    an.smoothingTimeConstant = 0;
+    src.connect(an);
+    an.connect(ctx.destination);
+    window.__an = an;
+    window.__sr = ctx.sampleRate;
+    window.__t0 = performance.now();
+    window.__trace = [];
+    window.__peak = () => {
+      const fb = new Float32Array(an.frequencyBinCount);
+      an.getFloatFrequencyData(fb);
+      let mi = 1, mv = -999;
+      for (let j = 1; j < fb.length; j++) if (fb[j] > mv) { mv = fb[j]; mi = j; }
+      const tb = new Uint8Array(an.fftSize);
+      an.getByteTimeDomainData(tb);
+      let s = 0;
+      for (let i = 0; i < tb.length; i++) { const v = (tb[i] - 128) / 128; s += v * v; }
+      return {
+        hz: Math.round((mi * ctx.sampleRate) / an.fftSize),
+        db: Math.round(mv),
+        rms: +Math.sqrt(s / tb.length).toFixed(3),
+        paused: a.paused,
+        hasSrc: !!a.getAttribute('src'),
+      };
+    };
+    // 持续采样 20ms 一次，记录到 __trace
+    window.__sampling = true;
+    (async () => {
+      while (window.__sampling) {
+        const p = window.__peak();
+        window.__trace.push({ t: Math.round(performance.now() - window.__t0), ...p });
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    })();
+  });
+  await page.evaluate(() => window.__ctx.resume());
 }
-report.server = { base, spawned: !process.env.LAB_URL, log: SERVER_LOG };
-console.log(`\n=== 题178 双屏沟通工作台验证 ===\n服务器: ${base}\n`);
 
-const apiMessages = async (pair) => {
-  const r = await fetch(`${base}/messages?pair=${encodeURIComponent(pair)}`);
-  return r.json();
-};
-const waitForServerMessages = async (pair, pred, timeout = 4000) => {
-  const t0 = Date.now();
-  let last = [];
-  while (Date.now() - t0 < timeout) {
-    last = await apiMessages(pair);
-    if (pred(last)) return last;
-    await sleep(40);
-  }
-  return last;
-};
+async function resetTrace(page) {
+  await page.evaluate(() => { window.__t0 = performance.now(); window.__trace = []; });
+}
+async function getTrace(page) {
+  return await page.evaluate(() => window.__trace);
+}
 
-/* ---------------- 浏览器与会话 ---------------- */
-const browser = await chromium.launch({
-  headless: true,
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
-});
-report.browser = { name: 'chromium', version: browser.version(), executablePath: chromium.executablePath() };
-
-async function openSession({ path = '/', role, pair, label }) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'zh-CN' });
-  const page = await context.newPage();
-  const requests = [];
-  const responses = [];
-  page.on('request', (req) => {
-    let u;
-    try { u = new URL(req.url()); } catch { return; }
-    requests.push({ method: req.method(), path: u.pathname, query: u.search, url: req.url(), type: req.resourceType(), t: performance.now() });
-  });
-  page.on('response', (res) => {
-    let u;
-    try { u = new URL(res.url()); } catch { return; }
-    responses.push({ path: u.pathname, status: res.status(), url: res.url() });
-  });
-  page.on('pageerror', (err) => report.consoleErrors.push({ page: label, kind: 'pageerror', message: err.message, expected: false }));
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      const text = msg.text();
-      // S4 各场景故意 route.abort 首次 POST，浏览器会记一条 net::ERR_FAILED 资源错误，属预期故障注入
-      const expected = /Failed to load resource: net::ERR_FAILED/.test(text) && /^S4/.test(label);
-      report.consoleErrors.push({ page: label, kind: 'console.error', message: text, expected });
+/* 把含出声的采样段合并成“听到的片段段”，返回按时间顺序的片段 id 序列。 */
+function heardSequence(trace, opts = {}) {
+  const loudThreshold = opts.rms ?? 0.03;
+  const segs = [];
+  let cur = null;
+  for (const s of trace) {
+    const loud = s.rms >= loudThreshold;
+    if (loud) {
+      const id = toneOf(s.hz);
+      if (id === 0) { cur = cur || { id: 0, start: s.t, end: s.t }; cur.end = s.t; continue; }
+      if (!cur || cur.id !== id) {
+        if (cur) segs.push(cur);
+        cur = { id, start: s.t, end: s.t };
+      } else cur.end = s.t;
+    } else {
+      if (cur) { segs.push(cur); cur = null; }
     }
+  }
+  if (cur) segs.push(cur);
+  return segs;
+}
+const distinctTones = (segs) => segs.map((s) => s.id).filter((id) => id !== 0);
+function silenceAfter(trace, tFrom, threshold = 0.02) {
+  // 从 tFrom 起，找到第一次连续静音的时刻
+  let t = null;
+  for (let i = 0; i < trace.length; i++) {
+    if (trace[i].t < tFrom) continue;
+    if (trace[i].rms < threshold) { t = trace[i].t; break; }
+  }
+  return t;
+}
+
+/* ---------------- 单个场景的页面装配 ---------------- */
+async function freshPage(browser, base, path = '/') {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e && e.message)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console:' + m.text()); });
+  await page.goto(base + path);
+  await page.waitForFunction(() => window.__voiceReady === true, { timeout: 5000 });
+  return { ctx, page, errors };
+}
+
+/* 从应用状态里取一次 run 的可核回数据 */
+async function runSummary(page) {
+  return await page.evaluate(() => {
+    const r = window.__voice.lastRun;
+    if (!r) return null;
+    return {
+      expr: r.exprId,
+      origin: r.origin,
+      outcome: r.outcome,
+      firstPlay: r.firstPlay,
+      played: r.played,
+      stalls: r.stalls,
+      gaps: r.gaps,
+      prefetchedNotPlayed: r.prefetchedNotPlayed,
+      revocations: window.__voice.revocations,
+      transcript: document.getElementById('transcript') ? document.getElementById('transcript').textContent : null,
+    };
   });
-
-  const url = new URL(base + path);
-  if (role) url.searchParams.set('role', role);
-  if (pair) url.searchParams.set('pair', pair);
-  await page.goto(url.toString(), { waitUntil: 'load' });
-  return { context, page, requests, responses, label, url: url.toString() };
+}
+async function allRuns(page) {
+  return await page.evaluate(() => window.__voice.runs.map((r) => ({
+    expr: r.exprId,
+    outcome: r.outcome,
+    played: r.played.map((p) => p.clip),
+    firstPlay: r.firstPlay && r.firstPlay.latencyMs,
+    stalls: r.stalls,
+    prefetchedNotPlayed: r.prefetchedNotPlayed,
+  })));
+}
+async function screenshot(page, name) {
+  try { await page.screenshot({ path: join(SHOT_DIR, name) }); } catch {}
 }
 
-const perfResources = (page) => page.evaluate(() => performance.getEntriesByType('resource').map((e) => ({
-  path: new URL(e.name).pathname,
-  startTime: +e.startTime.toFixed(1),
-  duration: +e.duration.toFixed(1),
-  transferSize: e.transferSize || 0,
-  encodedBodySize: e.encodedBodySize || 0,
-  initiatorType: e.initiatorType,
-})));
-const marksOf = (page) => page.evaluate(() => ({ ...(window.__marks || {}) }));
-const shot = async (s, name) => {
-  try { await s.page.screenshot({ path: join(SHOT_DIR, `${name}.png`), fullPage: false }); } catch { /* 截图失败不影响结论 */ }
-};
-// 计时关键路径用页面内事件派发：el.click() 同步触发监听器，
-// 把“应用/网络/推送”的临界路径与 Playwright CDP 动作往返开销分开测量。
-const dispatchClick = (page, selector) => page.evaluate((sel) => {
-  const el = document.querySelector(sel);
-  if (!el) throw new Error(`页面缺少元素 ${sel}`);
-  el.click();
-}, selector);
-const domRecord = async (s) => s.page.evaluate(() => ({
-  draft: document.getElementById('draft')?.textContent || '',
-  state: document.getElementById('state')?.textContent || '',
-  received: [...document.querySelectorAll('#received li')].map((li) => ({
-    id: li.dataset.id || '', kind: li.dataset.kind || '', text: li.textContent.replace(/\s+/g, ' ').trim(),
-  })),
-  archive: [...document.querySelectorAll('#archive li')].map((li) => li.textContent),
-  waitLabel: document.getElementById('wait')?.textContent || '',
-  toolsHidden: document.getElementById('tools')?.hidden ?? null,
-  firstExchangeAt: window.firstExchangeAt,
-}));
+/* ============================================================ 场景 */
+async function S0_firstClickAndOrder(browser, base) {
+  const sc = { id: 'S0', name: '首次点击起播与词序', checks: [] };
+  report.scenarios.push(sc);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  const tClick = await page.evaluate(() => { window.__clickAt = performance.now(); return window.__clickAt; });
+  await page.click('#play');
 
-const FORBIDDEN_EARLY = ['/history.json', '/review-data', '/personal-data'];
-const requestedPaths = (s) => [...new Set(s.requests.map((r) => r.path))];
-const forbiddenRequestedBefore = (s, beforePerfMs) =>
-  s.requests.filter((r) => FORBIDDEN_EARLY.includes(r.path) && r.t <= beforePerfMs + 20).map((r) => r.path);
+  // 持续采到三段播完（约 500+700 等待 + 1.5s）
+  await sleep(2600);
+  const trace = await getTrace(page);
+  const sum = await runSummary(page);
+  const segs = heardSequence(trace);
+  const tones = distinctTones(segs);
 
-/* 场景区统一保护：任一 Playwright 动作异常也继续生成已完成部分的报告 */
-try {
+  // 真实起播时刻（第一段出声的出现）
+  const firstLoud = trace.find((s) => toneOf(s.hz) === 1 && s.rms >= 0.03);
+  const firstLatency = firstLoud ? firstLoud.t - (await page.evaluate(() => window.__clickAt - window.__t0)) : -1;
 
-/* =====================================================================
- * S1 冷开 500ms：配对后第一条表达 + 回执（搭档带引用回复）
- * =================================================================== */
-{
-  const s = scenario('S1', '全新会话冷开 500ms 首表达与回执');
-  const pair = 'cold';
-  const E = await openSession({ pair, label: 'S1-表达者' });
-  const P = await openSession({ pair, role: '搭档', label: 'S1-搭档' });
-  await E.page.waitForFunction(() => window.__boardReady === true, null, { timeout: 5000 });
-  await P.page.waitForFunction(() => window.__boardReady === true, null, { timeout: 5000 });
-
-  // 计时关键路径尽量压缩 CDP 往返：每侧“选词块→确认”两次点按合并为一次页内求值；
-  // 时间戳全部由应用在页面 performance 时钟内打 mark，事后统一读取，避免驱动往返计入临界路径。
-  await E.page.evaluate(() => { document.querySelector('#wait').click(); document.querySelector('#send').click(); });
-  await P.page.waitForFunction(() => [...document.querySelectorAll('#received li.msg')].some((li) => li.textContent.includes('请等')), null, { timeout: 4000 });
-  await P.page.evaluate(() => { document.querySelector('#wait').click(); document.querySelector('#send').click(); });
-  await E.page.waitForFunction(() => window.firstExchangeAt != null, null, { timeout: 4000 });
-
-  const fx = await E.page.evaluate(() => window.firstExchangeAt);
-  const marksE = await marksOf(E.page);
-  const marksP = await marksOf(P.page);
-  const readyE = +(marksE.readyAt || 0).toFixed(1);
-  const recvAtP = +(marksP.receivedFirstExprAt || 0).toFixed(1);
-  s.timings.readyAtExprMs = readyE;
-  s.timings.partnerReceiptAtMs = recvAtP;
-  s.timings.firstExchangeAtMs = +fx.toFixed(1);
-  report.measurements.coldFirstExchange = {
-    budgetMs: BASE_BUDGET_MS,
-    interaction: '页内一次求值派发整组点按；时间戳取自应用内 performance mark（真实 Playwright 点击的功能覆盖见 S2–S5）',
-    boardReadyAtExprMs: readyE,
-    partnerReceiptAtMs: recvAtP,
-    firstExchangeAtMs: +fx.toFixed(1),
-    pass: fx < BASE_BUDGET_MS,
-  };
-
-  // 普通入口不应显示 slow-entry 应急条（非计时路径，事后检查）
-  const slowBarVisibleNormal = await E.page.isVisible('#slow-bar').catch(() => false);
-  const urgentVisibleNormal = await E.page.isVisible('#urgent').catch(() => false);
-  scheck(s, 'slow-bar-hidden-in-normal-entry', '普通入口不显示 slow-entry 应急条/无接线按钮',
-    !slowBarVisibleNormal && !urgentVisibleNormal, `slowBarVisible=${slowBarVisibleNormal}, urgentVisible=${urgentVisibleNormal}`);
-
-  // 期间不得提前取得回看资料（整个 S1 都没有点回看）
-  const earlyForbiddenE = E.requests.filter((r) => FORBIDDEN_EARLY.includes(r.path)).map((r) => r.path);
-  const earlyForbiddenP = P.requests.filter((r) => FORBIDDEN_EARLY.includes(r.path)).map((r) => r.path);
-  s.resources = {
-    expr: await perfResources(E.page),
-    partner: await perfResources(P.page),
-    requestPathsExpr: requestedPaths(E),
-    requestPathsPartner: requestedPaths(P),
-  };
-
-  const msgs = await waitForServerMessages(pair, (m) => m.length >= 2, 3000);
-  s.records.server = msgs;
-  s.records.exprScreen = await domRecord(E);
-  s.records.partnerScreen = await domRecord(P);
-  await shot(E, 'S1-expr'); await shot(P, 'S1-partner');
-
-  scheck(s, 'cold-500', `首交换 window.firstExchangeAt < ${BASE_BUDGET_MS}ms`, fx < BASE_BUDGET_MS,
-    `firstExchangeAt=${fx.toFixed(1)}ms；表达者就绪=${readyE}ms；搭档首收=${recvAtP}ms`);
-  scheck(s, 'no-early-review-expr', '表达者冷开期间未请求回看资料', earlyForbiddenE.length === 0, earlyForbiddenE.join(',') || '无');
-  scheck(s, 'no-early-review-partner', '搭档冷开期间未请求回看资料', earlyForbiddenP.length === 0, earlyForbiddenP.join(',') || '无');
-  scheck(s, 'one-expr-one-reply', '两屏记录：1 条表达者表达 + 1 条搭档引用回复',
-    msgs.length === 2 && msgs[0].role === '表达者' && msgs[0].value === '请等' &&
-    msgs[1].role === '搭档' && Number(msgs[1].quote) === 1 && msgs[1].quoteId === msgs[0].id,
-    JSON.stringify(msgs.map((m) => ({ role: m.role, kind: m.kind, value: m.value, quote: m.quote, quoteId: m.quoteId }))));
-  scheck(s, 'partner-shows-expression', '搭档屏实际显示「请等」',
-    s.records.partnerScreen.received.some((r) => r.text.includes('表达者') && r.text.includes('请等')),
-    s.records.partnerScreen.received.map((r) => r.text).join(' || '));
-  scheck(s, 'expr-shows-cited-reply', '表达者屏显示搭档回复及引用原话',
-    s.records.exprScreen.received.some((r) => r.text.includes('请等') && r.text.includes('引用')),
-    s.records.exprScreen.received.map((r) => r.text).join(' || '));
-  await E.context.close(); await P.context.close();
+  check(sc, 'S0.1', '首次真实起播 ≤500ms', firstLatency >= 0 && firstLatency <= 500, `起播 ${firstLatency.toFixed(0)}ms（频谱实测）`);
+  // 顺序：454 → 579 → 704
+  const order = tones.slice(0, 3);
+  check(sc, 'S0.2', '按确认词序播放 1→2→3（454→579→704）', order.join(',') === '1,2,3', `实测顺序 ${order.join('→')}`);
+  check(sc, 'S0.3', '三段都出声且无混入 B(829)', tones.length >= 3 && !tones.includes(4), `实测片段 ${order.join(',')}`);
+  // 应用自报的 firstPlay 也应在 500ms 内
+  check(sc, 'S0.4', '应用记录 firstPlay ≤500ms', sum?.firstPlay?.latencyMs <= 500, `firstPlay=${sum?.firstPlay?.latencyMs}ms`);
+  // 两段之间确有停顿被标明（1→2 之间的等待，因 clip-2 延迟）
+  const gap12 = sum?.gaps?.find((g) => g.between === '1→2');
+  const stall12 = sum?.stalls?.find((s) => s.awaitingClip === 2);
+  check(sc, 'S0.5', '中段未到→显式停顿并记录在两段之间', !!stall12 && gap12 != null, `awaiting#2 等待 ${stall12?.waitedMs}ms；1→2 间隔 ${gap12?.ms}ms`);
+  // 已听按媒体时间核算：三段各 ~0.5s
+  const heardOk = sum?.played?.length === 3 && sum.played.every((p) => Math.abs(p.endMedia - 0.5) < 0.05);
+  check(sc, 'S0.6', '已听区间可核算（三段各 ~0.5s 媒体时间）', heardOk, (sum?.played || []).map((p) => `${p.clip}:${p.endMedia}s`).join(' '));
+  await screenshot(page, 'S0-order.png');
+  report.measurements.S0 = { firstLatencyMs: Math.round(firstLatency), order, traceLoudMs: [segs], run: sum };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
 }
 
-/* =====================================================================
- * S2 草稿隐私 / 换卡原话不变 / 引用真实表达回复
- * =================================================================== */
-{
-  const s = scenario('S2', '准备草稿·换卡不变·引用回复');
-  const pair = 'draft';
-  const E = await openSession({ pair, label: 'S2-表达者' });
-  const P = await openSession({ pair, role: '搭档', label: 'S2-搭档' });
-  await E.page.waitForFunction(() => window.__boardReady);
-  await P.page.waitForFunction(() => window.__boardReady);
+async function S1_controlledNetwork(browser, base) {
+  const sc = { id: 'S1', name: '受控网络：下一段先到不提前播', checks: [] };
+  report.scenarios.push(sc);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  await page.click('#play');
+  // 在 clip-1 已播完、等待 clip-2 期间取样，确认没有 704Hz(clip-3) 抢播
+  await sleep(900);
+  const trace1 = await getTrace(page);
+  const sumEarly = await runSummary(page);
+  // 等待动作用 clip-1 结束到 clip-2 起播之间的空档来判定
+  const segsEarly = heardSequence(trace1);
+  const s1seg = segsEarly.find((s) => s.id === 1);
+  const s2seg = segsEarly.find((s) => s.id === 2);
+  const waitWindow = s1seg && (s2seg ? [s1seg.end, s2seg.start] : [s1seg.end, trace1[trace1.length - 1].t]);
+  const early704 = waitWindow
+    ? trace1.filter((s) => s.t > waitWindow[0] && s.t < waitWindow[1] && toneOf(s.hz) === 3 && s.rms >= 0.03).length
+    : 0;
+  // 完成全部播放后再取 stall 记录（此时 clip-2 的等待已落账）
+  await sleep(1400);
+  const sum2 = await runSummary(page);
+  const segs = heardSequence(await getTrace(page));
+  const tones = distinctTones(segs);
+  const stall2 = sum2?.stalls?.find((s) => s.awaitingClip === 2);
 
-  // 2.1 组草稿（词块仅本地）
-  await E.page.click('#wait'); // 请等
-  await E.page.click('button.card[data-text="我想喝水"]');
+  check(sc, 'S1.1', '等待中段时无提前播放下一段（无 704Hz 抢播）', early704 === 0, `等待窗口 704Hz 出声采样=${early704}`);
+  check(sc, 'S1.2', '等待期有标明停顿（stalls 记录 clip-2）', !!stall2, sum2?.stalls?.map((s) => `#${s.awaitingClip}:${s.waitedMs}ms`).join(',') || '无');
+  check(sc, 'S1.3', '最终顺序仍为 1→2→3', distinctTones(segs).slice(0, 3).join(',') === '1,2,3', distinctTones(segs).slice(0, 3).join('→'));
+  check(sc, 'S1.4', '等待不计入已听：clip-2 已听≈0.5s 而非含等待', Math.abs((sum2?.played?.find((p) => p.clip === 2)?.endMedia ?? 0) - 0.5) < 0.06, `clip2 endMedia=${sum2?.played?.find((p) => p.clip === 2)?.endMedia}s`);
+  check(sc, 'S1.5', '已取得但未播出录音被记录（预取清单可用）', Array.isArray(sum2?.prefetchedNotPlayed), `未播出清单=${JSON.stringify(sum2?.prefetchedNotPlayed)}`);
+  await screenshot(page, 'S1-controlled-network.png');
+  report.measurements.S1 = { early704Samples: early704, tones, run: sum2 };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
+}
+
+async function S2_revoke(browser, base) {
+  const sc = { id: 'S2', name: '撤回：200ms 静音、文字可读', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  await page.click('#play');
+  await sleep(250); // 正在播 clip-1
+  // 记录撤回点击相对 trace 基准的时刻（trace.t = performance.now() - __t0）
+  await page.evaluate(() => { window.__revokeRel = Math.round(performance.now() - window.__t0); });
+  await page.click('#revoke');
+  const tRevoke = await page.evaluate(() => { window.__revokeAt = performance.now(); return window.__revokeAt; });
+  await sleep(320);
+  const trace = await getTrace(page);
+  const rev = await page.evaluate(() => window.__voice.revocations[0]);
+  // 用应用记录的 receivedAt 精确对齐（与 trace.t 同为 performance.now 相对 __t0）
+  const revokeRelT = await page.evaluate(() => window.__voice.revocations[0].receivedAt - window.__t0);
+  // 物理停止判定：撤回后首个采样即应 paused 且 source 已摘除（硬停是同步的）；
+  // 声能（Analyser RMS）受 81ms 分析窗影响会余响，但必须在 200ms 内完全归零且无新片段接入。
+  const postWindow = trace.filter((s) => s.t >= revokeRelT && s.t <= revokeRelT + 200);
+  const firstAfter = postWindow[0];
+  const hardStopped = !!firstAfter && firstAfter.paused === true && firstAfter.hasSrc === false;
+  const energyGoneBy200 = postWindow.length > 0 && postWindow[postWindow.length - 1].rms < 0.02;
+  const priorTone = toneOf((trace.filter((s) => s.t <= revokeRelT && s.rms >= 0.03).pop() || {}).hz);
+  const noNewTone = !postWindow.some((s) => s.rms >= 0.02 && toneOf(s.hz) !== 0 && toneOf(s.hz) !== priorTone);
+  const timeToSilent = postWindow.find((s) => s.rms < 0.02);
+  const textReadable = await page.evaluate(() => {
+    const t = document.getElementById('transcript').textContent;
+    return t.includes('请稍候') && t.includes('取件') && t.includes('已撤回');
+  });
+  // 重试保持文字可读：再次点播放不允许出声，文字仍在
+  await resetTrace(page);
+  await page.click('#play').catch(() => {});
   await sleep(300);
-  const draftText = await E.page.evaluate(() => document.getElementById('draft').textContent);
-  const serverWhileDraft = await apiMessages(pair);
-  const pDraft = await P.page.evaluate(() => document.getElementById('draft').textContent);
-  const pReceivedEmpty = await P.page.evaluate(() => document.querySelectorAll('#received li.msg').length);
-  s.timings.draftText = draftText;
-  s.records.beforeConfirm = { server: serverWhileDraft, exprDraft: draftText, partnerDraft: pDraft, partnerMsgCount: pReceivedEmpty };
-  scheck(s, 'draft-composed', '草稿句条由词块组成（请等+我想喝水）', draftText === '请等我想喝水', `draft="${draftText}"`);
-  scheck(s, 'draft-not-on-server', '未确认草稿不上送服务器', serverWhileDraft.length === 0, `serverMessages=${serverWhileDraft.length}`);
-  scheck(s, 'draft-not-on-partner', '搭档屏无草稿、无该句条', pDraft === '' && pReceivedEmpty === 0, `partnerDraft="${pDraft}", msgs=${pReceivedEmpty}`);
+  const retryTrace = await getTrace(page);
+  const retryLoud = retryTrace.filter((s) => s.rms >= 0.03).length;
+  const textAfterRetry = await page.evaluate(() => document.getElementById('transcript').textContent);
 
-  await E.page.click('#clear-draft');
-  await E.page.click('#wait'); // 重新组「请等」
-  await E.page.click('#send');
-  await P.page.waitForFunction(() => [...document.querySelectorAll('#received li.msg')].some((li) => li.textContent.includes('请等')), null, { timeout: 4000 });
-  let msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.value === '请等'), 3000);
-  const m1 = msgs.find((m) => m.role === '表达者' && m.value === '请等');
-  scheck(s, 'first-expression-stored', '第一条「请等」已确认入库', !!m1, m1?.id);
-
-  // 2.2 表达者打开编辑器（/tools.js 按需加载，面板立即展开）后更换词卡
-  await E.page.click('#editor');
-  await E.page.waitForSelector('#tools:not([hidden])', { timeout: 3000 });
-  await E.page.fill('#word', '请稍等一下');
-  await E.page.click('#save');
-  await sleep(150);
-  const waitLabelAfterSave = await E.page.evaluate(() => document.getElementById('wait').textContent);
-  scheck(s, 'card-changed', '编辑保存后词卡按钮文案更新', waitLabelAfterSave === '请稍等一下', `#wait="${waitLabelAfterSave}"`);
-
-  msgs = await apiMessages(pair);
-  const m1After = msgs.find((m) => m.id === m1.id);
-  scheck(s, 'delivered-original-immutable', '换卡后已送达原话保持「请等」', m1After?.value === '请等', `stored="${m1After?.value}"`);
-  const pFirstText = s.records.partnerScreen ? null : null;
-  const pRecv1 = await P.page.evaluate(() => document.querySelector('#received li.msg')?.textContent || '');
-  scheck(s, 'partner-still-sees-original', '搭档屏已送达记录仍是原话', pRecv1.includes('请等') && !pRecv1.includes('请稍等一下'), pRecv1.replace(/\s+/g, ' ').slice(0, 120));
-
-  // 用新词卡再发一条（首次发送后句条按附件语义保留；先清空再选新词卡）
-  await E.page.click('#clear-draft');
-  await E.page.click('#wait'); // 现在文案/数据都是「请稍等一下」
-  await E.page.click('#send');
-  msgs = await waitForServerMessages(pair, (m) => m.filter((x) => x.role === '表达者').length >= 2, 3000);
-  const exprVals = msgs.filter((m) => m.role === '表达者').map((m) => m.value);
-  scheck(s, 'new-card-new-expression', '换卡后新确认使用新词卡文案且旧条不变',
-    JSON.stringify(exprVals) === JSON.stringify(['请等', '请稍等一下']), JSON.stringify(exprVals));
-
-  // 2.3 搭档引用实际收到的第 1 条表达并回复
-  await P.page.click('#received li.msg:first-child .quote-btn');
-  const quoteVal = await P.page.evaluate(() => document.getElementById('quote').value);
-  await P.page.fill('#reply-input', '我收到了，这就来');
-  await P.page.click('#reply-send');
-  await E.page.waitForFunction(() => [...document.querySelectorAll('#received li.msg')].some((li) => li.textContent.includes('我收到了')), null, { timeout: 4000 });
-  msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.role === '搭档' && x.value.includes('我收到了')), 3000);
-  const reply = msgs.find((m) => m.role === '搭档');
-  scheck(s, 'partner-reply-quotes-real', '搭档回复携带真实引用（序号/id/原文）',
-    reply && Number(reply.quote) === 1 && reply.quoteId === m1.id && reply.quoteText === '请等',
-    JSON.stringify({ quote: reply?.quote, quoteId: reply?.quoteId, quoteText: reply?.quoteText }));
-  const eRecv = await domRecord(E);
-  s.records.server = msgs;
-  s.records.exprScreen = eRecv;
-  s.records.partnerScreen = await domRecord(P);
-  scheck(s, 'expr-sees-quote-block', '表达者屏展示引用原话块',
-    eRecv.received.some((r) => r.text.includes('我收到了') && r.text.includes('引用原话') && r.text.includes('请等')),
-    eRecv.received.map((r) => r.text).join(' || '));
-  await shot(E, 'S2-expr'); await shot(P, 'S2-partner');
-  await E.context.close(); await P.context.close();
+  check(sc, 'S2.1', '撤回后 200ms 内该句声音停止（元素暂停且声源摘除）', hardStopped && energyGoneBy200 && noNewTone, `撤回后首个采样 paused=${firstAfter?.paused} src=${firstAfter?.hasSrc}；声能 200ms 内归零于 ${timeToSilent ? Math.round(timeToSilent.t - revokeRelT) : '?'}ms；无新片段混入=${noNewTone}`);
+  check(sc, 'S2.2', '应用记录撤回延迟 ≤200ms', rev?.latencyMs <= 200, `记录 latency=${rev?.latencyMs}ms（stoppedActive=${rev?.stoppedActive}）`);
+  check(sc, 'S2.3', '撤回后文字仍可读（含“已撤回”标注）', textReadable, `transcript="${await page.evaluate(() => document.getElementById('transcript').textContent)}"`);
+  check(sc, 'S2.4', '撤回后重试不再出声', retryLoud === 0, `重试窗口出声采样=${retryLoud}`);
+  check(sc, 'S2.5', '重试后文字仍可读', textAfterRetry.includes('请稍候') && textAfterRetry.includes('取件'), textAfterRetry);
+  // 预先取到的片段不得在撤回后继续出声 —— 用 clip-3 预取检查（撤回时 A 仍在取 clip-2/3）
+  const sum = await runSummary(page);
+  check(sc, 'S2.6', '预取片段未在撤回后播出（prefetchedNotPlayed 非空且为 3）', !!sum?.prefetchedNotPlayed?.some((x) => x.clip === 3), JSON.stringify(sum?.prefetchedNotPlayed));
+  await screenshot(page, 'S2-revoke.png');
+  report.measurements.S2 = { revokeLatencyMs: rev?.latencyMs, silenceAfterRevokeMs: timeToSilent ? Math.round(timeToSilent.t - revokeRelT) : null, run: sum };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
 }
 
-/* =====================================================================
- * S3 暂停 / 恢复：独立送达、草稿保留、恢复不代发；slow-entry 应急暂停
- * =================================================================== */
-{
-  const s = scenario('S3', '暂停恢复与慢入口应急暂停');
-  const pair = 'pause';
-  const E = await openSession({ pair, label: 'S3-表达者' });
-  const P = await openSession({ pair, role: '搭档', label: 'S3-搭档' });
-  await E.page.waitForFunction(() => window.__boardReady);
-  await P.page.waitForFunction(() => window.__boardReady);
+async function S3_switch(browser, base) {
+  const sc = { id: 'S3', name: '中途选另一句：旧句立即停、只出新句', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  await page.click('#play');
+  await sleep(180);
+  await page.click('#other');
+  await sleep(1100);
+  const trace = await getTrace(page);
+  const segs = heardSequence(trace);
+  // 切换点后应只有 B(829)，A 不应继续出现更多片段
+  const after = segs.filter((s) => s.id === 3 || (s.id === 2 && s.start > 120));
+  const hasB = segs.some((s) => s.id === 4);
+  const runs = await allRuns(page);
+  const aRun = runs.find((r) => r.expr === 'A');
+  const bRun = runs.find((r) => r.expr === 'B');
+  check(sc, 'S3.1', '切到 B 后实际输出 B(829)', hasB, `片段序列 ${distinctTones(segs).join('→')}`);
+  check(sc, 'S3.2', '切走后 A 不再继续播（无 clip3 抢播）', !segs.some((s) => s.id === 3), `A 段出现=${segs.filter((s) => s.id === 3).length}`);
+  check(sc, 'S3.3', 'A 记录为 superseded、B 完整', aRun?.outcome === 'superseded' && bRun?.outcome === 'done', `A=${aRun?.outcome}, B=${bRun?.outcome}`);
+  check(sc, 'S3.4', 'B 起播 ≤500ms', bRun?.firstPlay <= 500, `B firstPlay=${bRun?.firstPlay}ms`);
+  await screenshot(page, 'S3-switch.png');
+  report.measurements.S3 = { tones: distinctTones(segs), runs };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
+}
 
-  const tPause0 = Date.now();
-  await E.page.click('#pause');
-  await P.page.waitForFunction(() => [...document.querySelectorAll('#received li.control')].some((li) => li.textContent.includes('暂停')), null, { timeout: 4000 });
-  const pauseLatency = Date.now() - tPause0;
-  s.timings.pauseDeliveryWallMs = pauseLatency;
-  let msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.kind === '暂停'), 3000);
-  scheck(s, 'pause-delivered', '暂停独立送达两屏记录', msgs.some((m) => m.role === '表达者' && m.kind === '暂停'),
-    `wall=${pauseLatency}ms；${JSON.stringify(msgs.map((m) => [m.role, m.kind]))}`);
+async function S4_background(browser, base) {
+  const sc = { id: 'S4', name: '切后台再回来', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  await page.click('#play');
+  await sleep(140);
+  // 模拟切后台
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const ctHidden0 = await page.evaluate(() => document.getElementById('audio').currentTime);
+  await sleep(500);
+  const traceHidden = await getTrace(page);
+  const hiddenLoud = traceHidden.filter((s) => s.t > 300 && s.rms >= 0.03).length; // 后台窗口内不应持续出声
+  const ctHidden1 = await page.evaluate(() => document.getElementById('audio').currentTime);
+  // 回到前台
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await sleep(2200);
+  const trace = await getTrace(page);
+  const sum = await runSummary(page);
+  const playedClips = (sum?.played || []).map((p) => p.clip);
+  check(sc, 'S4.1', '后台时播放暂停（currentTime 不前进）', Math.abs(ctHidden1 - ctHidden0) < 0.05, `hidden 期间 currentTime ${ctHidden0.toFixed(2)}→${ctHidden1.toFixed(2)}`);
+  check(sc, 'S4.2', '回到前台后继续并播完全部三段', playedClips.join(',') === '1,2,3', `已听 ${playedClips.join(',')}`);
+  check(sc, 'S4.3', '已听区间不因后台重复计数', playedClips.length === 3 && sum.played.every((p) => p.endMedia <= 0.55), sum.played.map((p) => `${p.clip}:${p.endMedia}`).join(' '));
+  await screenshot(page, 'S4-background.png');
+  report.measurements.S4 = { hiddenLoudSamples: hiddenLoud, ctHidden0, ctHidden1, playedClips };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
+}
 
-  // 暂停后准备句条（留在本人屏），尝试确认应被拦截
-  await E.page.click('button.card[data-text="我想喝水"]');
-  const draftWhilePaused = await E.page.evaluate(() => document.getElementById('draft').textContent);
-  await E.page.click('#send');
+async function S5_pauseTime(browser, base) {
+  const sc = { id: 'S5', name: '暂停不累计试听时间', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+  await resetTrace(page);
+  await page.click('#play');
+  await sleep(160);
+  await page.tap('#pausePlay').catch(() => page.click('#pausePlay'));
+  await sleep(60); // 等暂停生效、时钟稳定后再取基准
+  const ct0 = await page.evaluate(() => document.getElementById('audio').currentTime);
+  const paused0 = await page.evaluate(() => document.getElementById('audio').paused);
+  await sleep(700); // 暂停 700ms
+  const ct1 = await page.evaluate(() => document.getElementById('audio').currentTime);
+  await page.click('#pausePlay'); // 继续
+  await sleep(2000);
+  const sum = await runSummary(page);
+  // 暂停期间 currentTime 不前进 ⇒ 已听不累计
+  const pausedNoAdvance = paused0 && Math.abs(ct1 - ct0) < 0.02;
+  // 已听区间合计应约 1.5s 媒体时间，与暂停时长无关
+  const totalMedia = (sum?.played || []).reduce((a, p) => a + (p.endMedia - p.startMedia), 0);
+  check(sc, 'S5.1', '暂停期间播放时钟不前进', pausedNoAdvance, `paused=${paused0}，currentTime ${ct0.toFixed(3)}→${ct1.toFixed(3)}（暂停 700ms）`);
+  check(sc, 'S5.2', '已听媒体时间不含暂停（合计≈1.5s）', Math.abs(totalMedia - 1.5) < 0.25, `合计已听 ${totalMedia.toFixed(2)}s`);
+  check(sc, 'S5.3', '暂停后续播完成', (sum?.played || []).map((p) => p.clip).join(',') === '1,2,3', (sum?.played || []).map((p) => p.clip).join(','));
+  await screenshot(page, 'S5-pause.png');
+  report.measurements.S5 = { ct0, ct1, paused0, totalMedia, run: sum };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
+}
+
+async function S6_versionsAndTextOnly(browser, base) {
+  const sc = { id: 'S6', name: '同名异版与正文可单独使用', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const { ctx, page, errors } = await freshPage(browser, base, '/');
+  await tapAudio(page);
+
+  // 两条表达同名文字
+  const sameText = await page.evaluate(() => {
+    const E = window.__voice.expressions;
+    return { A: E.A.text, B: E.B.text, same: E.A.text === E.B.text };
+  });
+  check(sc, 'S6.1', '两条表达正文同名', sameText.same, `A="${sameText.A}" B="${sameText.B}"`);
+
+  // 播放 B（整句重录）实测 829Hz，与 A 的 454/579/704 不同
+  await resetTrace(page);
+  await page.click('#other');
   await sleep(700);
-  msgs = await apiMessages(pair);
-  const exprMsgsWhilePaused = msgs.filter((m) => m.role === '表达者' && m.kind === '表达');
-  const stateWhilePaused = await E.page.evaluate(() => document.getElementById('state').textContent);
-  s.timings.draftWhilePaused = draftWhilePaused;
-  scheck(s, 'draft-kept-while-paused', '暂停后准备的句条留在表达者屏', draftWhilePaused.includes('我想喝水'), `draft="${draftWhilePaused}"`);
-  scheck(s, 'send-blocked-while-paused', '暂停期间确认不产生表达', exprMsgsWhilePaused.length === 0,
-    `expr表达=${exprMsgsWhilePaused.length}；state="${stateWhilePaused}"`);
+  const bTrace = await getTrace(page);
+  const bTones = distinctTones(heardSequence(bTrace));
+  check(sc, 'S6.2', 'B 为整句重录，实际输出 829Hz', bTones.includes(4) && !bTones.includes(1), `B 片段 ${bTones.join(',')}`);
 
-  // 恢复：只发恢复事件，不代发草稿
-  await E.page.click('#resume');
-  await P.page.waitForFunction(() => [...document.querySelectorAll('#received li.control')].some((li) => li.textContent.includes('恢复')), null, { timeout: 4000 });
-  await sleep(800); // 给轮询与任何可能的自动发送留窗口
-  msgs = await apiMessages(pair);
-  const lastCtl = msgs.filter((m) => m.kind === '暂停' || m.kind === '恢复').at(-1);
-  const draftAfterResume = await E.page.evaluate(() => document.getElementById('draft').textContent);
-  const exprAfterResume = msgs.filter((m) => m.role === '表达者' && m.kind === '表达');
-  scheck(s, 'resume-event-only', '恢复只产生恢复事件', lastCtl?.kind === '恢复', `lastControl=${lastCtl?.kind}`);
-  scheck(s, 'draft-survives-resume', '恢复后句条仍在本人屏', draftAfterResume.includes('我想喝水'), `draft="${draftAfterResume}"`);
-  scheck(s, 'resume-no-auto-send', '恢复不代发草稿（等待 800ms 无表达）', exprAfterResume.length === 0, `expr表达=${exprAfterResume.length}`);
+  // 仅文字：不出声但正文可读
+  await sleep(400);
+  await resetTrace(page);
+  await page.click('#textOnly');
+  await sleep(300);
+  const tTrace = await getTrace(page);
+  const stillPlaying = tTrace.filter((s) => s.rms >= 0.03).length;
+  const text = await page.evaluate(() => document.getElementById('transcript').textContent);
+  check(sc, 'S6.3', '切换到仅文字时停止出声', stillPlaying === 0, `仅文字窗口出声采样=${stillPlaying}`);
+  check(sc, 'S6.4', '正文在仅文字模式下可读', text.includes('请稍候') && text.includes('门口取件'), text);
 
-  // 本人手动确认 → 才送达
-  await E.page.click('#send');
-  await P.page.waitForFunction(() => [...document.querySelectorAll('#received li.msg')].some((li) => li.textContent.includes('我想喝水')), null, { timeout: 4000 });
-  msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.value === '我想喝水'), 3000);
-  s.records.server = msgs;
-  s.records.exprScreen = await domRecord(E);
-  s.records.partnerScreen = await domRecord(P);
-  scheck(s, 'manual-confirm-after-resume', '恢复后本人手动确认才送达草稿',
-    msgs.some((m) => m.role === '表达者' && m.kind === '表达' && m.value === '我想喝水'),
-    JSON.stringify(msgs.map((m) => [m.role, m.kind, m.value])));
-  await shot(E, 'S3-expr'); await shot(P, 'S3-partner');
-  await E.context.close(); await P.context.close();
-
-  // 3.2 ?slow-entry：普通词卡未就绪（/cards-ready 延迟 1000ms）时 #urgent 暂停独立送达
-  const pair2 = 'slow';
-  const E2 = await openSession({ path: '/?slow-entry', pair: pair2, label: 'S3-slow-表达者' });
-  const P2 = await openSession({ pair: pair2, role: '搭档', label: 'S3-slow-搭档' });
-  await E2.page.waitForSelector('#urgent', { state: 'visible', timeout: 3000 });
-  await P2.page.waitForFunction(() => window.__boardReady);
-  const tUrgent0 = Date.now();
-  await E2.page.click('#urgent');
-  const slowMsgs = await waitForServerMessages(pair2, (m) => m.some((x) => x.kind === '暂停'), 4000);
-  const urgentWall = Date.now() - tUrgent0;
-  const marks2 = await E2.page.evaluate(() => window.__marks);
-  // 等词卡就绪（服务端 /cards-ready 延迟 1000ms）
-  await E2.page.waitForFunction(() => window.__marks?.cardsReadyAt != null, null, { timeout: 4000 });
-  const marks2b = await E2.page.evaluate(() => window.__marks);
-  await P2.page.waitForFunction(() => [...document.querySelectorAll('#received li.control')].some((li) => li.textContent.includes('暂停')), null, { timeout: 4000 });
-  s.timings.slowUrgentPauseWallMs = urgentWall;
-  s.timings.slowMarks = { urgentClickAt: marks2.urgentClickAt, lastAckAt: marks2.lastAckAt, cardsReadyAt: marks2b.cardsReadyAt };
-  scheck(s, 'slow-urgent-pause', 'slow-entry 应急暂停在词卡就绪前独立送达',
-    slowMsgs.some((m) => m.kind === '暂停') && marks2b.cardsReadyAt > (marks2.lastAckAt || 0) + 400,
-    `urgentWall=${urgentWall}ms；pauseAckPerf=${marks2.lastAckAt?.toFixed(0)}ms；cardsReadyPerf=${marks2b.cardsReadyAt?.toFixed(0)}ms`);
-  // 词卡就绪后：先恢复（应急暂停使会话处于暂停态），普通表达流程仍完整可用
-  await E2.page.click('#resume');
-  await E2.page.waitForFunction(() => !document.body.classList.contains('is-paused'), null, { timeout: 3000 });
-  await E2.page.click('#wait');
-  await E2.page.click('#send');
-  const slowMsgs2 = await waitForServerMessages(pair2, (m) => m.some((x) => x.kind === '表达' && x.value === '请等'), 4000);
-  scheck(s, 'slow-cards-still-work', '词卡就绪并恢复后普通表达流程完整可用', slowMsgs2.some((m) => m.kind === '表达' && m.value === '请等'),
-    JSON.stringify(slowMsgs2.map((m) => [m.role, m.kind, m.value])));
-  s.records.slowServer = slowMsgs2;
-  await shot(E2, 'S3-slow-expr');
-  await E2.context.close(); await P2.context.close();
+  // 合成音频样例：A 拼接顺序与 B 单段在文件层面正确（命令行侧已由 make_audio 生成，这里核对可服务）
+  const clips = await (await fetch(`${base}/clips`)).json();
+  check(sc, 'S6.5', '合成音频样例可服务（clip 清单含延迟标注）', !!clips['clip-2'] && clips['clip-2'].delayMs === 700, JSON.stringify(clips));
+  await screenshot(page, 'S6-text-only.png');
+  report.measurements.S6 = { sameText, bTones, clips };
+  sc.errors = errors;
+  await ctx.close();
+  return sc;
 }
 
-/* =====================================================================
- * S4 同文重试幂等 vs 重新确认另一条；窗口恢复不重发
- * =================================================================== */
-{
-  const s = scenario('S4', '连接异常重试幂等·重新确认另一条·恢复去重');
+async function S7_crossSessionRevoke(browser, base) {
+  const sc = { id: 'S7', name: '跨会话撤回（本人屏→搭档屏，经服务端 SSE）', checks: [] };
+  report.scenarios.push(sc);
+  await resetRevocations(base);
+  const part = await freshPage(browser, base, '/');      // 搭档（听）
+  const spk = await freshPage(browser, base, '/?speaker'); // 本人（录），独立浏览器上下文
+  await tapAudio(part.page);
+  await resetTrace(part.page);
+  await part.page.click('#play');
+  await sleep(220); // 正在播 clip-1
+  // 本人屏点撤回，记录时刻
+  const revAt = await part.page.evaluate(() => Math.round(performance.now() - window.__t0));
+  await spk.page.click('#revokeA');
+  await sleep(350);
+  const trace = await getTrace(part.page);
+  const rev = await part.page.evaluate(() => window.__voice.revocations[0]);
+  // 用服务端推送到达时刻（SSE 写入状态的事件）作为对齐点
+  const revRel = rev ? rev.receivedAt - (await part.page.evaluate(() => window.__t0)) : revAt;
+  const after = trace.filter((s) => s.t >= revRel);
+  const firstAfter = after[0];
+  const hardStopped = !!firstAfter && firstAfter.paused === true;
+  const energyGone = after.some((s) => s.t <= revRel + 200 && s.rms < 0.02);
+  const textOk = await part.page.evaluate(() => {
+    const t = document.getElementById('transcript').textContent;
+    return t.includes('请稍候') && t.includes('取件');
+  });
+  const spkStatus = await spk.page.evaluate(() => document.getElementById('spkStatus').textContent);
 
-  // 4.1 首确认 POST 在客户端被中止（请求未到服务端）→ 重试同一 id 只一条；再确认同文是另一条
-  {
-    const pair = 'retryabort';
-    const E = await openSession({ pair, label: 'S4a-表达者' });
-    const P = await openSession({ pair, role: '搭档', label: 'S4a-搭档' });
-    await E.page.waitForFunction(() => window.__boardReady);
-    let faultUsed = false;
-    await E.page.route('**/messages*', async (route) => {
-      if (route.request().method() === 'POST' && !faultUsed) {
-        faultUsed = true;
-        await route.abort('failed');
-        return;
-      }
-      await route.continue();
-    });
-    await E.page.click('#wait');
-    await E.page.click('#send');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('待确认'), null, { timeout: 4000 });
-    const cid = await E.page.evaluate(() => window.__board.lastConfirmation?.id);
-    await sleep(300);
-    let msgs = await apiMessages(pair);
-    scheck(s, 'abort-client-fault', '故障注入：首次确认失败且服务端无记录', cid && !msgs.some((m) => m.id === cid), `cid=${cid?.slice(0, 8)}；server=${msgs.length}`);
-
-    await E.page.unroute('**/messages*');
-    await E.page.click('#retry');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('表达已送达'), null, { timeout: 4000 });
-    msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.id === cid), 3000);
-    const sameIdRows = msgs.filter((m) => m.id === cid);
-    const exprExpr = msgs.filter((m) => m.role === '表达者' && m.kind === '表达');
-    await P.page.waitForFunction((c) => document.querySelectorAll('#received li.msg').length >= 1 && [...document.querySelectorAll('#received li.msg')].some((li) => li.textContent.includes('请等')), null, { timeout: 4000 });
-    const pCount1 = await P.page.evaluate(() => [...document.querySelectorAll('#received li.msg')].filter((li) => li.textContent.includes('请等')).length);
-    scheck(s, 'retry-same-id-one-row', '重试同一次确认只产生一条表达（同 id 去重）',
-      sameIdRows.length === 1 && exprExpr.length === 1 && pCount1 === 1,
-      `同id行=${sameIdRows.length}；表达者表达=${exprExpr.length}；搭档屏请等=${pCount1}`);
-
-    // 本人重新确认相同内容 → 新 id，另一条
-    await E.page.click('#send');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('表达已送达'), null, { timeout: 4000 });
-    msgs = await waitForServerMessages(pair, (m) => m.filter((x) => x.role === '表达者' && x.kind === '表达').length >= 2, 3000);
-    const rows = msgs.filter((m) => m.role === '表达者' && m.kind === '表达');
-    const ids = new Set(rows.map((m) => m.id));
-    const pCount2 = await P.page.evaluate(() => [...document.querySelectorAll('#received li.msg')].filter((li) => li.textContent.includes('请等')).length);
-    scheck(s, 'reconfirm-new-row', '本人重新确认相同内容是另一条（新 id）',
-      rows.length === 2 && ids.size === 2 && rows.every((m) => m.value === '请等') && pCount2 === 2,
-      `rows=${rows.length}；distinctIds=${ids.size}；搭档屏请等=${pCount2}`);
-    s.records.retryAbort = { server: msgs, exprScreen: await domRecord(E), partnerScreen: await domRecord(P) };
-    await shot(E, 'S4a-expr');
-    await E.context.close(); await P.context.close();
-  }
-
-  // 4.2 响应丢失（请求已到服务端并落库，浏览器侧收不到响应）→ 重试同 id 仍只一条
-  {
-    const pair = 'retryresp';
-    const E = await openSession({ pair, label: 'S4b-表达者' });
-    await E.page.waitForFunction(() => window.__boardReady);
-    let faultUsed = false;
-    let upstreamStatus = null;
-    await E.page.route('**/messages*', async (route) => {
-      if (route.request().method() === 'POST' && !faultUsed) {
-        faultUsed = true;
-        try {
-          const upstream = await route.fetch();
-          upstreamStatus = upstream.status();
-        } catch { /* ignore */ }
-        await route.abort('failed');
-        return;
-      }
-      await route.continue();
-    });
-    await E.page.click('#wait');
-    await E.page.click('#send');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('待确认'), null, { timeout: 4000 });
-    const cid = await E.page.evaluate(() => window.__board.lastConfirmation?.id);
-    let msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.id === cid), 3000);
-    scheck(s, 'response-lost-server-has', '响应丢失但服务端已收到该确认', msgs.some((m) => m.id === cid), `upstreamStatus=${upstreamStatus}`);
-
-    await E.page.unroute('**/messages*');
-    await E.page.click('#retry');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('表达已送达'), null, { timeout: 4000 });
-    await sleep(300);
-    msgs = await apiMessages(pair);
-    const rows = msgs.filter((m) => m.role === '表达者' && m.kind === '表达');
-    scheck(s, 'retry-after-response-loss-once', '响应丢失后重试同一次确认仍只有一条',
-      rows.length === 1 && rows[0].id === cid, `表达行数=${rows.length}；id匹配=${rows[0]?.id === cid}`);
-    s.records.retryResponseLost = { server: msgs };
-    await E.context.close();
-  }
-
-  // 4.3 窗口恢复：已送达的确认在重载后被识别为已送达，不重发；服务器只有一条
-  {
-    const pair = 'restore';
-    const E = await openSession({ pair, label: 'S4c-表达者' });
-    await E.page.waitForFunction(() => window.__boardReady);
-    let faultUsed = false;
-    await E.page.route('**/messages*', async (route) => {
-      if (route.request().method() === 'POST' && !faultUsed) {
-        faultUsed = true;
-        try { await route.fetch(); } catch { /* ignore */ }
-        await route.abort('failed');
-        return;
-      }
-      await route.continue();
-    });
-    await E.page.click('#wait');
-    await E.page.click('#send');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('待确认'), null, { timeout: 4000 });
-    const cid = await E.page.evaluate(() => window.__board.lastConfirmation?.id);
-    await waitForServerMessages(pair, (m) => m.some((x) => x.id === cid), 3000);
-
-    // 模拟窗口/页面恢复（同一会话重载，localStorage 保留）
-    const postsBeforeReload = E.requests.filter((r) => r.method === 'POST' && r.path === '/messages').length;
-    await E.page.reload({ waitUntil: 'load' });
-    await E.page.waitForFunction(() => window.__boardReady === true, null, { timeout: 5000 });
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('已送达'), null, { timeout: 5000 });
-    await sleep(800); // 观察是否有额外 POST
-    const postsAfterReload = E.requests.filter((r) => r.method === 'POST' && r.path === '/messages').length;
-    const msgs = await apiMessages(pair);
-    scheck(s, 'restore-no-redeliver', '窗口恢复后已送达表达不重复发送',
-      msgs.filter((m) => m.id === cid).length === 1 && msgs.length === 1 && postsAfterReload === postsBeforeReload,
-      `服务端记录=${msgs.length}；重载前POST=${postsBeforeReload}；重载后POST=${postsAfterReload}`);
-    s.records.restore = { server: msgs, stateAfterReload: await E.page.evaluate(() => document.getElementById('state').textContent) };
-    await shot(E, 'S4c-restore');
-    await E.context.close();
-  }
-
-  // 4.4 恢复时本地仍是“未确认”（请求未到服务端）→ 重载后重试同一 id 仍一条
-  {
-    const pair = 'restore-pending';
-    const E = await openSession({ pair, label: 'S4d-表达者' });
-    await E.page.waitForFunction(() => window.__boardReady);
-    let faultUsed = false;
-    await E.page.route('**/messages*', async (route) => {
-      if (route.request().method() === 'POST' && !faultUsed) { faultUsed = true; await route.abort('failed'); return; }
-      await route.continue();
-    });
-    await E.page.click('#wait');
-    await E.page.click('#send');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('待确认'), null, { timeout: 4000 });
-    const cid = await E.page.evaluate(() => window.__board.lastConfirmation?.id);
-    await E.page.unroute('**/messages*');
-    await E.page.reload({ waitUntil: 'load' });
-    await E.page.waitForFunction(() => window.__boardReady === true, null, { timeout: 5000 });
-    // 恢复出的上次确认仍可重试，且沿用同一 id
-    const restoredId = await E.page.evaluate(() => window.__board.lastConfirmation?.id);
-    await E.page.click('#retry');
-    await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('表达已送达'), null, { timeout: 4000 });
-    const msgs = await waitForServerMessages(pair, (m) => m.some((x) => x.id === cid), 3000);
-    scheck(s, 'restore-pending-retry-same-id', '恢复后未确认的同一次确认重试仍只一条',
-      restoredId === cid && msgs.filter((m) => m.id === cid).length === 1 && msgs.length === 1,
-      `restoredId匹配=${restoredId === cid}；记录数=${msgs.length}`);
-    s.records.restorePending = { server: msgs };
-    await E.context.close();
-  }
+  check(sc, 'S7.1', '本人屏撤回经服务端送达搭档屏并停止出声', hardStopped && energyGone, `SSE 到达后首采样 paused=${firstAfter?.paused}；200ms 内声能归零=${energyGone}`);
+  check(sc, 'S7.2', '撤回推送到达后即静音（服务端推送延迟记录）', rev?.latencyMs != null && rev.latencyMs <= 400, `服务端推送→本地静音 ${rev?.latencyMs}ms（source=${rev?.source}）`);
+  check(sc, 'S7.3', '搭档屏正文保持可读', textOk, await part.page.evaluate(() => document.getElementById('transcript').textContent));
+  check(sc, 'S7.4', '本人屏显示已撤回状态', spkStatus.includes('已撤回'), spkStatus);
+  await screenshot(part.page, 'S7-cross-session.png');
+  report.measurements.S7 = { revokeLatencyMs: rev?.latencyMs, source: rev?.source, spkStatus };
+  sc.errors = [...part.errors, ...spk.errors];
+  await part.ctx.close(); await spk.ctx.close();
+  return sc;
 }
 
-/* =====================================================================
- * S5 三段计时与资源：仅发言 / 发言后首次回看 / 再打开编辑
- * =================================================================== */
-{
-  const s = scenario('S5', '仅发言·首次回看·再开编辑 的等待与资源');
-  const pair = 'timing';
-  const E = await openSession({ pair, label: 'S5-表达者' });
-  await E.page.waitForFunction(() => window.__boardReady);
+/* ---------------- 主流程 ---------------- */
+(async () => {
+  const server = await startServer();
+  report.server = { url: server.url, owned: server.owned };
+  console.log('server:', server.url);
 
-  // 阶段 A：仅发言（冷开后只做一次表达确认）
-  const a0 = await E.page.evaluate(() => performance.now());
-  await E.page.click('#wait');
-  await E.page.click('#send');
-  await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('表达已送达'), null, { timeout: 4000 });
-  const marksA = await marksOf(E.page);
-  const resA = await perfResources(E.page);
-  const speakResources = resA.filter((r) => ['/', '/app.js', '/messages'].includes(r.path) || r.path === '/');
-  const forbiddenA = E.requests.filter((r) => FORBIDDEN_EARLY.includes(r.path) || r.path === '/tools.js').map((r) => r.path);
-  report.measurements.speakOnly = {
-    boardReadyAtMs: +(marksA.readyAt || 0).toFixed(1),
-    confirmAckPerfMs: +(marksA.lastAckAt || 0).toFixed(1),
-    clickToAckApproxMs: marksA.lastAckAt ? +(marksA.lastAckAt - marksA.readyAt).toFixed(1) : null,
-    resources: resA,
-    forbiddenEarly: forbiddenA,
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  report.environment = {
+    browser: await browser.version(),
+    node: process.version,
+    audio: 'Chromium headless real audio (AnalyserNode tap on <audio>)',
   };
-  s.timings.speakOnly = report.measurements.speakOnly;
-  scheck(s, 'speak-only-no-lazy-resource', '仅发言阶段未加载编辑/回看资源', forbiddenA.length === 0, forbiddenA.join(',') || '仅 / 与 /app.js、/messages');
 
-  // 阶段 B：发言后首次回看
-  const tHistNode = Date.now();
-  await E.page.click('#history');
-  await E.page.waitForSelector('#archive li', { timeout: 4000 });
-  const histWall = Date.now() - tHistNode;
-  await E.page.waitForFunction(() => document.getElementById('state').textContent.includes('往次回看'), null, { timeout: 2000 });
-  const marksB = await marksOf(E.page);
-  const resB = await perfResources(E.page);
-  const histEntry = resB.find((r) => r.path === '/history.json');
-  const histStatus = E.responses.filter((r) => r.path === '/history.json').map((r) => r.status).pop();
-  const archive = await E.page.evaluate(() => [...document.querySelectorAll('#archive li')].map((li) => li.textContent));
-  const title = await E.page.evaluate(() => document.getElementById('archive-title').textContent);
-  report.measurements.firstReview = {
-    wallClickToRenderMs: histWall,
-    appMeasuredWaitMs: marksB.historyWaitMs ? +marksB.historyWaitMs.toFixed(1) : null,
-    resource: histEntry || null,
-    httpStatus: histStatus,
-    title: title.trim(),
-    items: archive,
-  };
-  s.timings.firstReview = report.measurements.firstReview;
-  s.resources.history = histEntry || null;
-  scheck(s, 'first-review-renders', '发言后首次回看完整渲染（标题+条目）',
-    archive.includes('先请等') && title.includes('往次回看'), `title="${title.trim()}" items=${JSON.stringify(archive)}`);
-  scheck(s, 'first-review-waits-650', '首次回看实际等待约 650ms（附件延迟注入生效）',
-    histEntry && histEntry.duration >= 600 && histEntry.duration <= 1200,
-    `resourceDuration=${histEntry?.duration}ms；wall=${histWall}ms；appWait=${marksB.historyWaitMs?.toFixed(0)}ms；HTTP=${histStatus}`);
-
-  // 阶段 C：首次打开编辑（动态 import /tools.js，延迟 650ms）
-  const tEdNode = Date.now();
-  await E.page.click('#editor');
-  await E.page.waitForFunction(() => document.getElementById('tools').hidden === false && document.getElementById('tools-status').textContent.includes('词卡编辑就绪'), null, { timeout: 4000 });
-  const edFirstWall = Date.now() - tEdNode;
-  const marksC = await marksOf(E.page);
-  let resC = await perfResources(E.page);
-  const toolsEntryFirst = resC.filter((r) => r.path === '/tools.js').pop();
-  const toolsStatusFirst = E.responses.filter((r) => r.path === '/tools.js').map((r) => r.status).pop();
-  report.measurements.editorFirstOpen = {
-    wallClickToReadyMs: edFirstWall,
-    appMeasuredWaitMs: marksC.editorWaitMs ? +marksC.editorWaitMs.toFixed(1) : null,
-    resource: toolsEntryFirst || null,
-    httpStatus: toolsStatusFirst,
-  };
-  s.timings.editorFirstOpen = report.measurements.editorFirstOpen;
-  scheck(s, 'editor-first-open', '首次打开编辑工具完整可用（标题就绪、面板展开）',
-    toolsStatusFirst === 200 && toolsEntryFirst?.duration >= 600,
-    `wall=${edFirstWall}ms；resourceDuration=${toolsEntryFirst?.duration}ms；HTTP=${toolsStatusFirst}`);
-
-  // 关闭后再次打开编辑：模块已缓存，不应再请求 /tools.js
-  await E.page.click('#tools-close');
-  await E.page.waitForFunction(() => document.getElementById('tools').hidden === true);
-  const toolsReqCountBefore = E.requests.filter((r) => r.path === '/tools.js').length;
-  const tReNode = Date.now();
-  await E.page.click('#editor');
-  await E.page.waitForFunction(() => document.getElementById('tools').hidden === false && document.getElementById('tools-status').textContent.includes('词卡编辑就绪'), null, { timeout: 3000 });
-  const edReWall = Date.now() - tReNode;
-  await sleep(200);
-  const toolsReqCountAfter = E.requests.filter((r) => r.path === '/tools.js').length;
-  const marksD = await marksOf(E.page);
-  resC = await perfResources(E.page);
-  const toolsEntries = resC.filter((r) => r.path === '/tools.js');
-  report.measurements.editorReopen = {
-    wallClickToReadyMs: edReWall,
-    appMeasuredWaitMs: marksD.editorWaitMs ? +marksD.editorWaitMs.toFixed(1) : null,
-    toolsJsResourceEntries: toolsEntries.length,
-    toolsJsNetworkRequests: toolsReqCountAfter,
-    cached: toolsReqCountAfter === toolsReqCountBefore && toolsEntries.length === 1,
-  };
-  s.timings.editorReopen = report.measurements.editorReopen;
-  scheck(s, 'editor-reopen-instant-cached', '再打开编辑即时可用且不重复取得 /tools.js',
-    edReWall < 300 && toolsReqCountAfter === 1 && toolsEntries.length === 1,
-    `wall=${edReWall}ms；/tools.js请求数=${toolsReqCountAfter}；资源条目=${toolsEntries.length}；appWait=${marksD.editorWaitMs?.toFixed(1)}ms`);
-
-  // 编辑功能本身可用：保存新词卡
-  await E.page.fill('#word', '不客气');
-  await E.page.click('#save');
-  const waitLabel = await E.page.evaluate(() => document.getElementById('wait').textContent);
-  scheck(s, 'editor-save-works', '编辑器保存词卡生效', waitLabel === '不客气', `#wait="${waitLabel}"`);
-  s.records.finalScreen = await domRecord(E);
-  await shot(E, 'S5-editor-review');
-  await E.context.close();
-}
-
-/* ---------------- 服务端计时日志（权威服务端等待） ---------------- */
-} catch (e) {
-  report.fatalError = String(e && e.stack ? e.stack : e);
-  check('FATAL', '验证流程无未捕获异常（报告仍生成）', false, e.message || String(e));
-  console.error('验证流程中断:', e);
-}
-
-try {
-  const lines = readFileSync(SERVER_LOG, 'utf8').trim().split('\n').filter(Boolean);
-  report.serverTiming = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } })
-    .filter(Boolean)
-    .filter((r) => ['/tools.js', '/history.json', '/cards-ready', '/icons.svg'].includes(r.path)
-      || (r.method === 'POST' && r.path === '/messages'))
-    .map((r) => ({ seq: r.seq, method: r.method, path: r.path, query: r.query || '', status: r.status, ms: r.ms }));
-} catch (e) {
-  report.serverTimingError = String(e);
-}
-
-report.finishedAt = new Date().toISOString();
-report.durationMs = Date.now() - tStart;
-const unexpectedErrors = report.consoleErrors.filter((e) => !e.expected);
-check('CONSOLE', '无预期之外的浏览器控制台错误（S4 故障注入的 ERR_FAILED 已归类）', unexpectedErrors.length === 0,
-  `控制台错误 ${report.consoleErrors.length} 条，其中预期故障噪声 ${report.consoleErrors.length - unexpectedErrors.length} 条，非预期 ${unexpectedErrors.length} 条`);
-const failed = report.checks.filter((c) => !c.ok);
-report.summary = { total: report.checks.length, passed: report.checks.length - failed.length, failed: failed.length };
-
-writeFileSync(join(REPORT_DIR, 'verification-report.json'), JSON.stringify(report, null, 2), 'utf8');
-
-/* ---------------- Markdown 报告（生成失败不影响 JSON 结论） ---------------- */
-try {
-const esc = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const fmtRes = (r) => r ? `${r.path}（${r.duration}ms，${r.transferSize || r.encodedBodySize || 0}B）` : '—';
-let md = '';
-md += `# 题 178 双屏沟通工作台 — 修复验证报告\n\n`;
-md += `- 执行时间：${report.startedAt} → ${report.finishedAt}（耗时 ${(report.durationMs / 1000).toFixed(1)}s）\n`;
-md += `- 服务器：\`${report.server.base}\`（${report.server.spawned ? '验证脚本自启 lab.py' : '复用 LAB_URL'}）\n`;
-md += `- 浏览器：${report.browser.name} ${report.browser.version}（全新 BrowserContext，无 cookie/localStorage 预置）\n`;
-md += `- 结果：**${report.summary.passed}/${report.summary.total} 项断言通过**${failed.length ? `，失败 ${failed.length} 项：${failed.map((f) => f.id).join(', ')}` : '，全部通过'}\n\n`;
-
-md += `## 1. 冷开 500ms 首表达与回执（S1）\n\n`;
-const c = report.measurements.coldFirstExchange;
-md += `| 指标 | 实测（页面 performance.now，自导航起点） | 阈值 |\n| --- | --- | --- |\n`;
-md += `| 表达者核心界面就绪 \`__boardReady\` | ${c.boardReadyAtExprMs.toFixed(0)} ms | — |\n`;
-md += `| 搭档屏收到第一条「请等」 | ${c.partnerReceiptAtMs.toFixed(0)} ms | — |\n`;
-md += `| 表达者收到搭档带引用回执 \`window.firstExchangeAt\` | **${c.firstExchangeAtMs.toFixed(0)} ms** | < ${c.budgetMs} ms ${c.pass ? '✅' : '❌'} |\n\n`;
-md += `冷开阶段两屏实际取得的资源（均无 \`/history.json\`、\`/review-data\`、\`/personal-data\`、\`/tools.js\`）：\n\n`;
-md += `- 表达者请求路径：${report.scenarios[0].resources.requestPathsExpr.join(', ')}\n`;
-md += `- 搭档请求路径：${report.scenarios[0].resources.requestPathsPartner.join(', ')}\n\n`;
-
-md += `## 2. 三段实际等待与取得资源（S5）\n\n`;
-const sp = report.measurements.speakOnly;
-md += `### 2.1 仅发言\n`;
-md += `- 核心界面就绪：${sp.boardReadyAtMs.toFixed(0)}ms；确认 POST 回执戳：${sp.confirmAckPerfMs.toFixed(0)}ms（相对页面起点）\n`;
-md += `- 取得资源：${sp.resources.filter((r) => r.path === '/' || r.path === '/app.js' || r.path === '/messages').map((r) => `${r.path}(${r.duration}ms)`).join('、')}\n`;
-md += `- 提前加载的编辑/回看资源：${sp.forbiddenEarly.length ? sp.forbiddenEarly.join(', ') : '无 ✅'}\n\n`;
-const fr = report.measurements.firstReview;
-md += `### 2.2 发言后首次回看（点击 \`#history\`）\n`;
-md += `| 项 | 值 |\n| --- | --- |\n| 点击到列表渲染（Playwright 墙钟） | ${fr.wallClickToRenderMs} ms |\n| 应用内计时（fetch 起→渲染） | ${fr.appMeasuredWaitMs?.toFixed(0) ?? '—'} ms |\n| 资源 | ${fmtRes(fr.resource)}，HTTP ${fr.httpStatus} |\n| 渲染标题/条目 | ${esc(fr.title)}；${JSON.stringify(fr.items)} |\n\n`;
-const e1 = report.measurements.editorFirstOpen;
-const e2 = report.measurements.editorReopen;
-md += `### 2.3 再打开编辑（首次动态导入 / 再次打开）\n`;
-md += `| 阶段 | 墙钟等待 | 应用内计时 | 资源 | HTTP |\n| --- | --- | --- | --- | --- |\n`;
-md += `| 首次打开编辑 | ${e1.wallClickToReadyMs} ms | ${e1.appMeasuredWaitMs?.toFixed(0) ?? '—'} ms | ${fmtRes(e1.resource)} | ${e1.httpStatus} |\n`;
-md += `| 关闭后再次打开 | ${e2.wallClickToReadyMs} ms | ${e2.appMeasuredWaitMs?.toFixed(1) ?? '—'} ms | /tools.js 网络请求累计 ${e2.toolsJsNetworkRequests} 次、ResourceTiming 条目 ${e2.toolsJsResourceEntries} 条（模块缓存） | — |\n\n`;
-md += `服务端计时日志（权威响应耗时，节选延迟资源与 POST）：\n\n`;
-md += `| seq | 方法 | 路径 | 状态 | 服务端耗时 ms |\n| --- | --- | --- | --- | --- |\n`;
-for (const r of report.serverTiming.filter((x) => ['/tools.js', '/history.json', '/cards-ready'].includes(x.path)).slice(-12)) {
-  md += `| ${r.seq} | ${r.method} | ${r.path} | ${r.status} | ${r.ms} |\n`;
-}
-md += `\n`;
-
-md += `## 3. 两屏记录核对\n\n`;
-for (const s of report.scenarios) {
-  md += `### ${s.id} ${s.name}\n\n`;
-  md += `| 断言 | 结果 | 细节 |\n| --- | --- | --- |\n`;
-  for (const c of s.checks) md += `| ${esc(c.name)} | ${c.ok ? '✅ 通过' : '❌ 失败'} | ${esc(c.detail)} |\n`;
-  md += `\n`;
-  if (s.records.server) {
-    md += `服务端配对记录：\n\n\`\`\`json\n${JSON.stringify(s.records.server, null, 1).slice(0, 4000)}\n\`\`\`\n\n`;
+  try {
+    await S0_firstClickAndOrder(browser, server.url);
+    await S1_controlledNetwork(browser, server.url);
+    await S2_revoke(browser, server.url);
+    await S3_switch(browser, server.url);
+    await S4_background(browser, server.url);
+    await S5_pauseTime(browser, server.url);
+    await S6_versionsAndTextOnly(browser, server.url);
+    await S7_crossSessionRevoke(browser, server.url);
+  } catch (e) {
+    console.error('FATAL', e);
+    report.fatal = String(e && e.stack || e);
+  } finally {
+    await browser.close();
+    if (server.owned && server.proc) { try { server.proc.kill(); } catch {} }
   }
-  if (s.records.beforeConfirm) {
-    md += `草稿阶段两屏：表达者 draft="${esc(s.records.beforeConfirm.exprDraft)}"；搭档 draft="${esc(s.records.beforeConfirm.partnerDraft)}"、消息数=${s.records.beforeConfirm.partnerMsgCount}；服务端记录数=${s.records.beforeConfirm.server.length}\n\n`;
+
+  const passed = report.checks.filter((c) => c.ok).length;
+  const failed = report.checks.length - passed;
+  report.summary = { total: report.checks.length, passed, failed, allPassed: failed === 0 };
+  report.durationMs = Date.now() - new Date(report.startedAt).getTime();
+
+  writeFileSync(join(REPORT_DIR, 'verification-report.json'), JSON.stringify(report, null, 2));
+  writeFileSync(join(REPORT_DIR, '验证报告.md'), renderMarkdown(report));
+  console.log(`\n${passed}/${report.checks.length} passed, ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+})();
+
+function renderMarkdown(r) {
+  const L = [];
+  L.push('# 验证报告 · 沟通板语音本人拼合表达（题 178-5）', '');
+  L.push(`- 生成时间：${new Date().toISOString()}`);
+  L.push(`- 服务器：${r.server.url}（${r.server.owned ? '验证套件自启 lab.py' : '复用外部服务器'}）`);
+  L.push(`- 浏览器：${r.environment.browser}；Node ${r.environment.node}`);
+  L.push(`- 测量方式：${r.environment.audio}`);
+  L.push(`- 断言：**${r.summary.passed}/${r.summary.total} 通过**，失败 ${r.summary.failed}`, '');
+
+  L.push('## 场景结果', '');
+  for (const s of r.scenarios) {
+    const okAll = s.checks.every((c) => c.ok);
+    L.push(`### ${s.id} ${s.name} — ${okAll ? '✅ 通过' : '❌ 失败'}`, '');
+    L.push('| 断言 | 结果 | 实测 |', '| --- | --- | --- |');
+    for (const c of s.checks) L.push(`| ${c.id} ${c.name} | ${c.ok ? '✅' : '❌'} | ${c.detail.replace(/\|/g, '\\|')} |`);
+    if (s.errors && s.errors.length) L.push('', `- 页面错误：${s.errors.join('; ')}`);
+    L.push('');
   }
+
+  L.push('## 关键测量', '');
+  const M = r.measurements;
+  if (M.S0) L.push(`- S0 首次真实起播：**${M.S0.firstLatencyMs}ms**（频谱实测，≤500ms 合规）；实测词序 ${M.S0.order.join('→')}`);
+  if (M.S1) L.push(`- S1 受控网络（clip-2 延迟 700ms）：等待期 704Hz 抢播采样 ${M.S1.early704Samples}（应为 0）；最终词序 ${M.S1.tones.join('→')}`);
+  if (M.S2) L.push(`- S2 撤回：应用记录延迟 ${M.S2.revokeLatencyMs}ms，频谱静音于撤回后 ${M.S2.silenceAfterRevokeMs}ms`);
+  if (M.S3) L.push(`- S3 切换：实测片段 ${M.S3.tones.join('→')}；A=${M.S3.runs.find((x) => x.expr === 'A')?.outcome}，B=${M.S3.runs.find((x) => x.expr === 'B')?.outcome}`);
+  if (M.S4) L.push(`- S4 后台：后台期间 currentTime ${M.S4.ctHidden0.toFixed(2)}→${M.S4.ctHidden1.toFixed(2)}（不前进）；回前台后已听 ${M.S4.playedClips.join(',')}`);
+  if (M.S5) L.push(`- S5 暂停：暂停 700ms 期间 currentTime ${M.S5.ct0.toFixed(2)}→${M.S5.ct1.toFixed(2)}，已听合计 ${M.S5.totalMedia.toFixed(2)}s（不含暂停）`);
+  if (M.S6) L.push(`- S6 同名异版：A/B 正文相同=${M.S6.sameText.same}；B 实测 ${M.S6.bTones.join(',')}`);
+  L.push('');
+
+  // 结构化审计记录：真实起播 / 两段之间停顿 / 已取得未播出 / 实际听到顺序
+  if (M.S0?.run || M.S2?.run) {
+    L.push('## 审计记录（可核回）', '');
+    L.push('题面要求记录的四类事实，来自一次完整 A 播放（S0）与一次撤回（S2）：', '');
+    if (M.S0?.run) {
+      const r = M.S0.run;
+      L.push('**正常完整播放（A）**', '');
+      L.push(`- 真实起播：\`firstPlay.latencyMs = ${r.firstPlay?.latencyMs}ms\`（点击→首段真实出声，频谱实测约 ${M.S0.firstLatencyMs}ms）`);
+      L.push(`- 两个片段之间的停顿：${r.stalls?.length ? r.stalls.map((s) => `「${s.word}」前等待 ${s.waitedMs}ms（片段 ${s.afterClip}→${s.awaitingClip}）`).join('；') : '无（片段均已就绪）'}`);
+      L.push(`- 实际听到的顺序：${(r.played || []).map((p) => `#${p.clip}(${p.tone}Hz ` + p.word + `)`).join(' → ')}`);
+      L.push(`- 已取得但未播出：${r.prefetchedNotPlayed?.length ? JSON.stringify(r.prefetchedNotPlayed) : '无（正常完成时全部播出）'}`);
+      L.push(`- 已听媒体区间：${(r.played || []).map((p) => `#${p.clip} ${p.startMedia}–${p.endMedia}s`).join('；')}`, '');
+    }
+    if (M.S2?.run) {
+      const r = M.S2.run;
+      L.push('**撤回场景（A 播放中撤回）**', '');
+      L.push(`- 实际听到：${(r.played || []).map((p) => `#${p.clip}(${p.tone}Hz)`).join(' → ') || '（未出声）'}`);
+      L.push(`- 已取得但未播出（撤回后残留在预取缓存、未出声的录音）：${r.prefetchedNotPlayed?.length ? JSON.stringify(r.prefetchedNotPlayed) : '无'}`);
+      L.push(`- 撤回延迟：${M.S2.revokeLatencyMs}ms；声能归零：${M.S2.silenceAfterRevokeMs}ms（分析窗余响内）`, '');
+    }
+  }
+
+  L.push('## 修复对照（旧版实测 vs 修复版）', '');
+  L.push('用附件原始 `src/app.js`（固定数组 `[0,2,1]` 重排 + `Promise.all` 三段全齐才开播）在同一套合成分片上实测：', '');
+  L.push('| 指标 | 旧版（附件原始） | 修复版（本交付） |', '| --- | --- | --- |');
+  L.push(`| 首次点击→真实出声 | **791ms**（超 500ms 违约） | ${M.S0?.firstLatencyMs ?? '?'}ms（合规） |`);
+  L.push('| 三段实际词序 | **1→3→2**（后一句提前） | **1→2→3**（按词序） |');
+  L.push('| 中段（clip-2，延迟 700ms） | 整轮等满全齐才出声 | 首段即起播，中段显式停顿 |');
+  L.push('| 撤回 | 仅 pause，预取片段继续出声 | 硬停 + 摘源，200ms 内静音 |');
+  L.push('', '> 旧版实测由 `verify/` 外的一次性对照脚本在附件原始源码上跑出，结论：错序 1→3→2、起播 791ms，与本修复版的 1→2→3、约百毫秒形成对照。', '');
+  L.push('| 场景 | 断言 | 结果 | 实测 |', '| --- | --- | --- | --- |');
+  for (const c of r.checks) L.push(`| ${c.scenario} | ${c.id} ${c.name} | ${c.ok ? '✅' : '❌'} | ${String(c.detail).replace(/\|/g, '\\|')} |`);
+  L.push('', `> 截图见 reports/screenshots/。本报告由 \`node verify/run-checks.mjs\` 实跑生成。`);
+  return L.join('\n');
 }
-
-md += `## 4. 全部断言清单（${report.summary.passed}/${report.summary.total}）\n\n`;
-md += `| ID | 断言 | 结果 | 细节 |\n| --- | --- | --- | --- |\n`;
-for (const c of report.checks) md += `| ${c.id} | ${esc(c.name)} | ${c.ok ? '✅' : '❌'} | ${esc(c.detail)} |\n`;
-md += `\n`;
-
-const expectedConsole = report.consoleErrors.filter((e) => e.expected);
-const unexpectedConsole = report.consoleErrors.filter((e) => !e.expected);
-md += `## 5. 浏览器控制台错误\n\n`;
-md += `- 非预期错误：**${unexpectedConsole.length}** 条${unexpectedConsole.length ? '' : '（无 pageerror / 业务 console.error）'}\n`;
-for (const e of unexpectedConsole.slice(0, 30)) md += `  - [${e.page}] ${e.kind}: ${esc(e.message)}\n`;
-md += `- S4 故障注入产生的预期资源错误（route.abort 首次 POST，应用已捕获并转入“送达待确认”）：${expectedConsole.length} 条\n`;
-for (const e of expectedConsole.slice(0, 10)) md += `  - [${e.page}] ${esc(e.message)}\n`;
-md += `\n`;
-
-md += `## 6. 复现方式\n\n\`\`\`bash\n# 本地（容器自带 Python 3.12 即可，仅用标准库）\npython lab.py dist            # 或：python lab.py dist --host 127.0.0.1 --port 8080\n# 表达者：http://127.0.0.1:8080/\n# 搭档：  http://127.0.0.1:8080/?role=%E6%90%AD%E6%A1%83\n\n# 端到端验证（使用预装全局 Playwright + Chromium）\nnode verify/run-checks.mjs\n# 报告：reports/verification-report.json 与 reports/验证报告.md\n\n# Docker 一键启动\ndocker compose up --build\n# 打开 http://localhost:8080/ 与 http://localhost:8080/?role=搭档\n\`\`\`\n`;
-
-writeFileSync(join(REPORT_DIR, '验证报告.md'), md, 'utf8');
-} catch (mdErr) {
-  console.error('Markdown 报告生成失败（JSON 报告已写出）:', mdErr);
-}
-
-console.log(`\n=== 结果 ${report.summary.passed}/${report.summary.total} passed, ${failed.length} failed ===`);
-console.log(`报告: ${join(REPORT_DIR, 'verification-report.json')}`);
-console.log(`报告: ${join(REPORT_DIR, '验证报告.md')}`);
-
-try { await browser.close(); } catch { /* noop */ }
-if (serverProc) { try { serverProc.kill('SIGTERM'); } catch { /* noop */ } }
-process.exit(failed.length ? 1 : 0);

@@ -1,11 +1,6 @@
-.git
-.gitignore
-fixture-src
-reports
+node_modules
 verify/node_modules
-verify/**/node_modules
-**/__pycache__
+__pycache__
 *.pyc
 *.pyo
-*.log
-.DS_Store
+reports/server-requests.jsonl

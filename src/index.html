@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沟通板语音 · 本人录音</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6b7c; --line:#d5dde6; --bg:#f6f8fb; --accent:#2563eb; --ok:#0f7a4a; --warn:#9a5b00; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); max-width: 980px; margin: 0 auto; padding: 18px 14px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .role { font-size: 13px; color: #fff; background: var(--accent); border-radius: 10px; padding: 1px 9px; }
+  .meta { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 9px; border: 1px solid #b9c6d4; background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; box-shadow: 0 1px 2px rgba(20,40,60,.04); }
+  .transcript { font-size: 22px; font-weight: 600; letter-spacing: .02em; margin: 2px 0 6px; }
+  .transcript .pending { color: var(--bad); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .status { min-height: 26px; font-size: 15px; color: var(--muted); }
+  .status.live { color: var(--ok); font-weight: 600; }
+  .status.wait { color: var(--warn); font-weight: 600; }
+  .status.bad { color: var(--bad); font-weight: 600; }
+  .stall { display: none; border-left: 4px solid #e5a100; background: #fff8e6; color: #7a4d00; padding: 8px 10px; border-radius: 6px; margin: 10px 0; font-size: 14px; }
+  .stall.on { display: block; }
+  .words { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .word { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 14px; color: var(--muted); }
+  .word.now { border-color: var(--accent); color: var(--accent); font-weight: 600; background: #eef4ff; }
+  .word.played { color: var(--ok); border-color: #b7e0c9; background: #f0fbf4; }
+  audio { width: 100%; margin-top: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  ol, ul { margin: 6px 0 0; padding-left: 20px; }
+  li { font-size: 13.5px; color: var(--muted); margin: 2px 0; font-variant-numeric: tabular-nums; }
+  li b { color: var(--ink); font-weight: 600; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>沟通板语音</h1>
+  <span class="role" id="role">搭档</span>
+</header>
+<p class="meta" id="meta">用本人声音拼出的表达 · 三段录音按确认的词序播放 · 正文可单独使用</p>
+
+<!-- 搭档（听）侧 -->
+<main id="listener">
+  <div class="toolbar">
+    <button id="play" class="primary">播放三段表达（A）</button>
+    <button id="other">播放另一条表达（B）</button>
+    <button id="revoke" class="danger">撤回当前句</button>
+    <button id="pausePlay">暂停播放</button>
+    <button id="textOnly">仅显示文字</button>
+  </div>
+
+  <div class="card">
+    <div class="words" id="words"></div>
+    <p class="transcript" id="transcript">请稍候，随后到门口取件</p>
+    <output class="status" id="status">就绪</output>
+    <p class="hint" id="hint">首次点击后应尽快真实出声；若某段录音未到，会显式标注停顿，等待时间不计入已听。</p>
+  </div>
+
+  <div class="card">
+    <div class="stall" id="stall"></div>
+    <audio id="audio" controls preload="none"></audio>
+    <p class="hint" id="playState">未播放</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h1 style="font-size:15px">已经听到的区间（按真实播放核算）</h1>
+      <ol id="heard"></ol>
+    </div>
+    <div class="card">
+      <h1 style="font-size:15px">播放记录</h1>
+      <ul id="log"></ul>
+    </div>
+  </div>
+</main>
+
+<!-- 本人（录）侧 -->
+<main id="speaker" hidden>
+  <div class="card">
+    <p class="transcript">本人录音 · 请稍候，随后到门口取件</p>
+    <p class="hint">我是这段表达的录制者；撤回会立即通知搭档屏停止该句声音，但文字保持可读。</p>
+    <div class="toolbar">
+      <button id="revokeOther" class="danger">撤回第二条表达录音（B）</button>
+      <button id="revokeA" class="danger">撤回三段表达录音（A）</button>
+    </div>
+    <audio id="spkAudio" controls preload="none"></audio>
+    <output class="status" id="spkStatus">就绪</output>
+  </div>
+</main>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
